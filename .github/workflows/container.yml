@@ -1,0 +1,35 @@
+# Build the container and check the running desktop
+name: container
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: container-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Programs may make user namespaces, as on Debian (Chromium's sandbox)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build
+        run: docker compose build --progress plain
+      - name: Start
+        run: |
+          docker compose up -d
+          timeout 30 sh -c 'until docker compose logs | grep -q Open:; do sleep 1; done'
+      - name: Check
+        run: test/smoke.sh "$PWD/pictures"
+      - if: failure()
+        run: docker compose logs | sed 's/token%3D.*/token%3D…/' | tail -50
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: pictures
+          path: pictures
