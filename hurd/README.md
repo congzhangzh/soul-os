@@ -52,4 +52,5 @@ Not there: X11 programs, sound, and what Soul asks Linux's /proc for (the inspec
 Shown on Debian GNU/Hurd amd64 (2027-01-01): all 148 cases of Wayland 1.26.0's tests end as on Linux, three times in a row.
 
 No edge-triggered epoll (EPOLLET is not defined, so a program fails to build instead of hanging), signalfd gives the signal's number only, timers are as
-fine as the Hurd's clock (10 ms), and the Hurd cannot say who is at the other end of a socket: the folder of the socket, open to its owner only, stands for that.
+fine as the Hurd's clock (10 ms), a timer for a time of day notices within a second that the clock was set,
+closing a descriptor ends its watch in an epoll even when a copy (dup) of it lives on, and the Hurd cannot say who is at the other end of a socket: the folder of the socket, open to its owner only, stands for that.

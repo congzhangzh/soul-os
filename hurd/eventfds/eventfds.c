@@ -41,7 +41,7 @@ struct obj {
 	bool dead;
 	struct watch *w; int n, space, first; uint64_t ids;			/* epoll */
 	int kick, waiting, stale; uint64_t gen; bool outside, shown; pthread_cond_t go; pthread_t thread;
-	int clock; bool armed; struct timespec due, every; uint64_t missed;	/* timer */
+	int clock, by; bool armed; struct timespec due, every; uint64_t missed;	/* timer; by: the clock that `due` is on */
 	sigset_t mask;								/* signal */
 };
 static pthread_mutex_t L = PTHREAD_MUTEX_INITIALIZER;
@@ -124,11 +124,11 @@ static long long run_out(void) {		/* L is held: tells the timers that are due; g
 	long long least = -1;
 	for (struct obj *o = objs; o; o = o->next) {
 		if (o->kind != TIMER || !o->armed) continue;
-		long long left = ns(o->due) - now(o->clock);
+		long long left = ns(o->due) - now(o->by);
 		if (left <= 0) {
 			uint64_t count = 1;
 			long long every = ns(o->every);
-			if (every) { count += (uint64_t)(-left / every); o->due = ts(ns(o->due) + (long long)count * every); left = ns(o->due) - now(o->clock); }
+			if (every) { count += (uint64_t)(-left / every); o->due = ts(ns(o->due) + (long long)count * every); left = ns(o->due) - now(o->by); }
 			else o->armed = false;
 			/* Is the last one not read yet, it stays: to take it back and write the sum would leave a moment in
 			 * which a reader finds nothing. What was missed comes with the next one. */
@@ -138,6 +138,7 @@ static long long run_out(void) {		/* L is held: tells the timers that are due; g
 			if (!every) continue;
 		}
 		if (left < 0) left = 0;
+		if (o->by == CLOCK_REALTIME && left > BILLION) left = BILLION;	/* somebody may set that clock: look again each second */
 		if (least < 0 || left < least) least = left;
 	}
 	return least;
@@ -173,7 +174,7 @@ int timerfd_create(int clock, int flags) {
 	return fd;
 }
 static void timer_read(struct obj *o, struct itimerspec *v) {
-	long long left = o->armed ? ns(o->due) - now(o->clock) : 0;
+	long long left = o->armed ? ns(o->due) - now(o->by) : 0;
 	v->it_interval = o->every; v->it_value = ts(o->armed && left < 1 ? 1 : left);
 }
 int timerfd_settime(int fd, int flags, const struct itimerspec *v, struct itimerspec *old) {
@@ -187,7 +188,9 @@ int timerfd_settime(int fd, int flags, const struct itimerspec *v, struct itimer
 		if (old) timer_read(o, old);
 		drain(o->own); o->missed = 0;	/* set again: what ran out before counts no more */
 		o->armed = ns(v->it_value) != 0; o->every = v->it_interval;
-		o->due = flags & TFD_TIMER_ABSTIME ? v->it_value : ts(now(o->clock) + ns(v->it_value));
+		/* "in 30 seconds" does not follow a clock that is set, "at 12:00" does */
+		o->by = o->clock == CLOCK_REALTIME && !(flags & TFD_TIMER_ABSTIME) ? CLOCK_MONOTONIC : o->clock;
+		o->due = flags & TFD_TIMER_ABSTIME ? v->it_value : ts(now(o->by) + ns(v->it_value));
 		pthread_t t;
 		if (o->armed && !clock_runs) { bad = thread(&t, clock_thread, NULL); if (!bad) { clock_runs = true; pthread_detach(t); } }
 		else if (o->armed) pthread_cond_signal(&clock_go);
