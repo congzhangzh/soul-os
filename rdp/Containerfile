@@ -25,7 +25,7 @@ RUN apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --
  && rm -rf /var/lib/apt/lists/*
 
 # Ghostty, and Google Chrome from Google's own package source (apt checks its signature with Google's key)
-RUN cd /tmp && curl -fsSL --retry 5 -o ghostty.deb "$GHOSTTY_URL" && echo "$GHOSTTY_SHA256  ghostty.deb" | sha256sum -c \
+RUN cd /tmp && curl -fsSL --retry 30 --retry-all-errors -C - -o ghostty.deb "$GHOSTTY_URL" && echo "$GHOSTTY_SHA256  ghostty.deb" | sha256sum -c \
  && curl -fsSL --retry 5 -o /etc/apt/keyrings/google.asc https://dl.google.com/linux/linux_signing_key.pub \
  && echo 'deb [arch=amd64 signed-by=/etc/apt/keyrings/google.asc] https://dl.google.com/linux/chrome/deb/ stable main' > /etc/apt/sources.list.d/google-chrome.list \
  && apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends ./ghostty.deb google-chrome-stable \

@@ -47,12 +47,27 @@ The whole of it runs on the machine's own screen: the dock, the menu bar, the cl
 
 Not there: X11 programs, sound, and what Soul asks Linux's /proc for (the inspector's numbers, who uses a camera). Not tried: the lock.
 
+## A session over RDP, from the Hurd itself (2027-01-01)
+
+The server of our [RDP kit](https://github.com/congzhangzh/rdp-release-kit) runs inside the Hurd and shares a Soul that has no monitor: a session of its
+own for an ordinary user.
+
+1. The kit's FreeRDP, `release-20270101.6` of https://github.com/congzhangzh/FreeRDP, with `patches/freerdp-release-20270101.6-hurd.patch`; then `rdp/build.sh FREERDP`.
+2. Soul Desktop as above, copied to `/opt/soul`; an ordinary user with a password, called `soul` here.
+3. As root: `rdp/soul-rdp start` (also `stop`, `state`, and a user's name after it). It listens on port 3388. In QEMU, `hostfwd=tcp:ADDRESS:23388-:3388` lets others in.
+
+Shown: the login with the user's password, the desktop, typing, and that a wrong password is refused; the server comes back when it ends.
+The picture goes as AV1 (libaom) or RemoteFX. Not there yet: sound, H.264 and AV2, files and USB over RDP, and the session manager: one user, one desktop.
+
+`gnumach-image-amd64-smp` lets the Hurd use several CPUs: seven programs at once took 1.6 s instead of about 10. Only what the command `/usr/sbin/smp` starts
+runs on them, with the whole path of the program: `/usr/sbin/smp /usr/bin/ninja -j7`.
+
 ## The machine's screen over RDP
 
 `door/run.sh ADDRESS` starts a container on the computer that runs QEMU (`-vnc 127.0.0.1:26`): the server of our
 [RDP kit](https://github.com/congzhangzh/rdp-release-kit) shows that screen on port 23388 of the addresses you name. The user is `soul`, with the
 password of [`rdp/`](../rdp/README.md), whose image it builds on. Nothing is forwarded into the machine itself: the server runs on Linux beside it, not on
-the Hurd. The picture keeps the machine's size (1280x800, `SIZE` in the container's environment), and there is no sound.
+the Hurd. It is for the desktop on the machine's own screen. The picture keeps the machine's size (1280x800, `SIZE` in the container's environment), and there is no sound.
 
 ## What is shown, and the limits
 

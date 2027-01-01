@@ -1,0 +1,173 @@
+diff --git a/cmake/PlatformDefaults.cmake b/cmake/PlatformDefaults.cmake
+index 5fc23ec..50af2af 100644
+--- a/cmake/PlatformDefaults.cmake
++++ b/cmake/PlatformDefaults.cmake
+@@ -63,6 +63,11 @@ if(USE_PLATFORM_DEFAULT)
+     add_compile_definitions("_GNU_SOURCE")
+   endif()
+ 
++  # GNU/Hurd: pipe2, accept4 and shm_open's flags need it
++  if(${CMAKE_SYSTEM_NAME} STREQUAL "GNU")
++    add_compile_definitions("_GNU_SOURCE")
++  endif()
++
+   if(${CMAKE_SYSTEM_NAME} MATCHES "OpenBSD")
+     set(BSD TRUE CACHE INTERNAL "platform default")
+     set(OPENBSD TRUE CACHE INTERNAL "platform default")
+diff --git a/server/shadow/PipeWire/CMakeLists.txt b/server/shadow/PipeWire/CMakeLists.txt
+index cbcc21e..154740f 100644
+--- a/server/shadow/PipeWire/CMakeLists.txt
++++ b/server/shadow/PipeWire/CMakeLists.txt
+@@ -1,9 +1,13 @@
+ # The sound of a Linux session, for any subsystem: what its default sink plays goes to
+ # the clients, what a client's microphone hears comes out of a virtual source.
+ find_package(PkgConfig REQUIRED)
+-pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
+-
+-add_library(freerdp-shadow-pipewire STATIC shadow_pipewire_audio.h shadow_pipewire_audio.c)
++option(WITH_SHADOW_NO_SOUND "Build the Wayland subsystems without libpipewire: a session without sound" OFF)
++if(WITH_SHADOW_NO_SOUND)
++  add_library(freerdp-shadow-pipewire STATIC shadow_pipewire_audio.h shadow_pipewire_audio_none.c)
++else()
++  pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
++  add_library(freerdp-shadow-pipewire STATIC shadow_pipewire_audio.h shadow_pipewire_audio.c)
++  target_link_libraries(freerdp-shadow-pipewire PUBLIC PkgConfig::PIPEWIRE)
++endif()
+ set_target_properties(freerdp-shadow-pipewire PROPERTIES POSITION_INDEPENDENT_CODE ON)
+-target_link_libraries(freerdp-shadow-pipewire PUBLIC PkgConfig::PIPEWIRE)
+ target_include_directories(freerdp-shadow-pipewire INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>)
+diff --git a/server/shadow/PipeWire/shadow_pipewire_audio_none.c b/server/shadow/PipeWire/shadow_pipewire_audio_none.c
+new file mode 100644
+index 0000000..c50e227
+--- /dev/null
++++ b/server/shadow/PipeWire/shadow_pipewire_audio_none.c
+@@ -0,0 +1,26 @@
++/* Where there is no libpipewire (GNU/Hurd): a session without sound and without a microphone. */
++#include <freerdp/config.h>
++
++#include "shadow_pipewire_audio.h"
++
++void shadow_pipewire_audio_free(WINPR_ATTR_UNUSED ShadowPipewireAudio* audio)
++{
++}
++
++ShadowPipewireAudio* shadow_pipewire_audio_new(WINPR_ATTR_UNUSED rdpShadowSubsystem* subsystem)
++{
++	return nullptr;
++}
++
++void shadow_pipewire_audio_clients(WINPR_ATTR_UNUSED ShadowPipewireAudio* audio,
++                                   WINPR_ATTR_UNUSED size_t count)
++{
++}
++
++BOOL shadow_pipewire_audio_microphone(WINPR_ATTR_UNUSED ShadowPipewireAudio* audio,
++                                      WINPR_ATTR_UNUSED rdpShadowClient* client,
++                                      WINPR_ATTR_UNUSED const AUDIO_FORMAT* format,
++                                      WINPR_ATTR_UNUSED wStream* samples)
++{
++	return TRUE;
++}
+diff --git a/server/shadow/Wlroots/wlroots_shadow.c b/server/shadow/Wlroots/wlroots_shadow.c
+index 08a419c..74f29af 100644
+--- a/server/shadow/Wlroots/wlroots_shadow.c
++++ b/server/shadow/Wlroots/wlroots_shadow.c
+@@ -64,6 +64,7 @@
+ 
+ #include <winpr/assert.h>
+ #include <winpr/crt.h>
++#include <winpr/crypto.h>
+ #include <winpr/input.h>
+ #include <winpr/interlocked.h>
+ #include <winpr/path.h>
+@@ -414,15 +415,47 @@ static int wlroots_ipc_open(const char* path)
+ 	return fd;
+ }
+ 
++#if !defined(MFD_CLOEXEC)
++/* Where there is no memfd_create (GNU/Hurd): a shared memory object whose name goes at once */
++#define MFD_CLOEXEC 0x1U
++WINPR_ATTR_NODISCARD
++static int wlroots_memfd_create(const char* name, WINPR_ATTR_UNUSED unsigned flags)
++{
++	for (int attempt = 0; attempt < 16; attempt++)
++	{
++		UINT64 number = 0;
++		char path[128] = WINPR_C_ARRAY_INIT;
++		if (winpr_RAND(&number, sizeof(number)) < 0)
++			return -1;
++		(void)_snprintf(path, sizeof(path), "/%s-%016" PRIx64, name, number);
++		const int fd = shm_open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
++		if (fd >= 0)
++		{
++			(void)shm_unlink(path);
++			return fd;
++		}
++		if (errno != EEXIST)
++			return -1;
++	}
++	return -1;
++}
++#define memfd_create wlroots_memfd_create
++#endif
++
+ /* the process that listens on the other side of a Unix socket, 0: not known */
+ WINPR_ATTR_NODISCARD
+ static pid_t wlroots_peer_pid(int fd)
+ {
++#if !defined(SO_PEERCRED)
++	WINPR_UNUSED(fd);
++	return 0;
++#else
+ 	struct ucred peer = WINPR_C_ARRAY_INIT;
+ 	socklen_t length = sizeof(peer);
+ 	if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &length) != 0)
+ 		return 0;
+ 	return peer.pid;
++#endif
+ }
+ 
+ /* Is the IPC socket at path the one of the compositor that is shared? A user can have two sways,
+diff --git a/server/shadow/shadow_stats_ipc.c b/server/shadow/shadow_stats_ipc.c
+index 44b655f..68f33c5 100644
+--- a/server/shadow/shadow_stats_ipc.c
++++ b/server/shadow/shadow_stats_ipc.c
+@@ -243,6 +243,10 @@ static BOOL same_user(NATIVE_SOCKET s)
+ 	if (getsockopt(s, SOL_SOCKET, SO_PEERCRED, &cred, &len) != 0)
+ 		return FALSE;
+ 	return cred.uid == geteuid();
++#elif defined(__GNU__)
++	/* the Hurd does not tell who is on the other side: nobody reads the numbers there */
++	WINPR_UNUSED(s);
++	return FALSE;
+ #else
+ 	uid_t uid = 0;
+ 	gid_t gid = 0;
+diff --git a/winpr/include/winpr/winsock.h b/winpr/include/winpr/winsock.h
+index be0e5f3..d26159e 100644
+--- a/winpr/include/winpr/winsock.h
++++ b/winpr/include/winpr/winsock.h
+@@ -278,6 +278,10 @@ typedef UINT32 GROUP;
+ #define SG_UNCONSTRAINED_GROUP 0x01
+ #define SG_CONSTRAINED_GROUP 0x02
+ 
++#if defined(__GNU__) && !defined(_IOT__IOTBASE_ULONG)
++/* the Hurd's _IOR packs the type into the number and wants to know each typedef */
++#define _IOT__IOTBASE_ULONG _IOTS(ULONG)
++#endif
+ #define SIO_GET_INTERFACE_LIST _IOR('t', 127, ULONG)
+ #define SIO_GET_INTERFACE_LIST_EX _IOR('t', 126, ULONG)
+ #define SIO_SET_MULTICAST_FILTER _IOW('t', 125, ULONG)
+diff --git a/winpr/libwinpr/comm/comm.c b/winpr/libwinpr/comm/comm.c
+index 254d3e7..07d19b6 100644
+--- a/winpr/libwinpr/comm/comm.c
++++ b/winpr/libwinpr/comm/comm.c
+@@ -1788,7 +1788,7 @@ static const char* CommIoCtlToStr(unsigned long int io)
+ 		case TIOCPKT_DATA:
+ 			return "TIOCPKT_DATA";
+ #endif
+-#if defined(TIOCPKT_FLUSHWRITE)
++#if defined(TIOCPKT_FLUSHWRITE) && !defined(__GNU__) /* there the same number as FIONCLEX */
+ 		case TIOCPKT_FLUSHWRITE:
+ 			return "TIOCPKT_FLUSHWRITE";
+ #endif
