@@ -1,16 +1,8 @@
 # Soul OS, phase I: Soul Desktop on Debian, in a container, seen in a browser. It uses the host's Linux kernel.
-# Soul's core, built again from the release's source with our patches: until a release of Soul has them. The libraries take
-# minutes, once.
-FROM quay.io/pypa/manylinux_2_34_x86_64 AS core
-ARG SOUL_COMMIT=5f236e3bb687bad98de67c7314c663bd3403d42a
-COPY patches /patches
-RUN git clone -q https://github.com/congzhangzh/soul-desktop /soul && cd /soul && git checkout -q ${SOUL_COMMIT} \
- && git apply --verbose --exclude='test/*' /patches/*.patch && bash packaging/core.sh
+FROM docker.io/library/debian:forky
 
-FROM docker.io/library/debian:13
-
-ARG SOUL_VERSION=20270101.2
-ARG SOUL_SHA256=ee5c89095538321185817d73f49c03219335f68ffd939eb2b284c09b9ee31039
+ARG SOUL_VERSION=20270101.3
+ARG SOUL_SHA256=19f74cf67875deecb5ea8e1f1222fe4cd048fc4a622174d9fc835f1fbaa642b0
 
 # 1 what Soul needs   2 D-Bus, sound, portals   3 programs   4 the way in from a browser
 RUN apt-get update -q && apt-get install -y -q --no-install-recommends \
@@ -24,8 +16,6 @@ RUN apt-get update -q && apt-get install -y -q --no-install-recommends \
 
 RUN echo "soul-desktop==${SOUL_VERSION} --hash=sha256:${SOUL_SHA256}" > /tmp/soul.txt \
  && pip install --no-cache-dir --break-system-packages --no-deps --require-hashes -r /tmp/soul.txt && rm /tmp/soul.txt
-COPY --from=core /out/libsoul.so /tmp/libsoul.so
-RUN install -m 755 /tmp/libsoul.so "$(python3 -c 'import soul_desktop; print(soul_desktop.__path__[0])')/libsoul.so" && rm /tmp/libsoul.so
 
 RUN useradd -m -u 1000 -s /bin/bash soul && install -d -o soul -g soul -m 700 /run/user/1000
 # Wayland only: there is no X server here
