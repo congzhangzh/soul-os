@@ -1,0 +1,736 @@
+nfs: --tcp, NFS over TCP
+
+Applies to: GNU Hurd, git 21702377adec7cbab9671a1839d0c297e9d3b13d, after hurd-nfs-2-mount-v3.patch.
+
+Linux servers of today answer NFS only over TCP unless told otherwise. One connection carries all requests
+(RFC 5531, record marking). When it ends, it is made again and the open requests are sent again, as over UDP.
+The port of our side is below 1024, as exports without the option "insecure" want it.
+
+ nfs/main.c  |  73 ++++++++----
+ nfs/mount.c |  30 ++---
+ nfs/nfs.h   |   7 +-
+ nfs/rpc.c   | 386 +++++++++++++++++++++++++++++++++++++++++++++++++++++-------
+ 4 files changed, 417 insertions(+), 79 deletions(-)
+
+diff --git a/nfs/main.c b/nfs/main.c
+index 97368571..b521f46b 100644
+--- a/nfs/main.c
++++ b/nfs/main.c
+@@ -30,12 +30,14 @@
+ #include <argp.h>
+ #include <argz.h>
+ #include <error.h>
++#include <signal.h>
+ #include <version.h>
+ 
+ char *netfs_server_name = "nfs";
+ char *netfs_server_version = HURD_VERSION;
+ 
+ int main_udp_socket;
++int use_tcp;
+ char *hostname;
+ volatile struct mapped_time_value *mapped_time;
+ 
+@@ -62,6 +64,9 @@ extern char *localhost (void);
+ /* Default maximum number of bytes to write at once. */
+ #define DEFAULT_WRITE_SIZE    8192
+ 
++/* The same over TCP, where one lost packet does not cost the whole request. */
++#define DEFAULT_TCP_WRITE_SIZE 65536
++
+ 
+ /* Number of seconds to timeout cached stat information. */
+ int stat_timeout = DEFAULT_STAT_TIMEOUT;
+@@ -91,7 +96,7 @@ int mounted_soft = 0;
+ int read_size = DEFAULT_READ_SIZE;
+ 
+ /* Maximum number of bytes to write at once. */
+-int write_size = DEFAULT_WRITE_SIZE;
++int write_size;
+ 
+ #define OPT_SOFT	's'
+ #define OPT_HARD	'h'
+@@ -111,6 +116,7 @@ int write_size = DEFAULT_WRITE_SIZE;
+ #define OPT_PMAP_PORT	-13
+ #define OPT_NCACHE_TO	-14
+ #define OPT_NCACHE_NEG_TO -15
++#define OPT_TCP		-16
+ 
+ /* Return a string corresponding to the printed rep of DEFAULT_what */
+ #define ___D(what) #what
+@@ -201,6 +207,10 @@ static const struct argp_option startup_options[] = {
+ 
+   {"pmap-port",             OPT_PMAP_PORT,  "SVC|PORT"},
+ 
++  {"tcp",		    OPT_TCP, 0, 0,
++     "Talk to the server over TCP instead of UDP"
++     " (default for --write-size then: " _D(TCP_WRITE_SIZE) ")"},
++
+   {"hold", OPT_HOLD, 0, OPTION_HIDDEN}, /*  */
+   { 0 }
+ };
+@@ -245,6 +255,10 @@ netfs_append_args (char **argz, size_t *argz_len)
+   else
+     err = argz_add (argz, argz_len, "--hard");
+ 
++  if (use_tcp && ! err)
++    err = argz_add (argz, argz_len, "--tcp");
++  FOPT ("--nfs-program=%d", nfs_version);
++
+   FOPT ("--read-size=%d", read_size);
+   FOPT ("--write-size=%d", write_size);
+ 
+@@ -362,6 +376,10 @@ parse_startup_opt (int key, char *arg, struct argp_state *state)
+       }
+       break;
+ 
++    case OPT_TCP:
++      use_tcp = 1;
++      break;
++
+     case OPT_PMAP_PORT:
+       pmap_service_number = atoi (arg);
+       pmap_service_name = pmap_service_number ? NULL : arg;
+@@ -391,29 +409,13 @@ parse_startup_opt (int key, char *arg, struct argp_state *state)
+ }
+ 
+ 
+-/* NFS client main program */
+-int
+-main (int argc, char **argv)
++/* Make the socket for RPCs over UDP, on a port that shows we are root.  */
++static void
++open_udp_socket (void)
+ {
+-  pthread_t thread;
+-  error_t err;
+-
+-  struct argp common_argp = { common_options, parse_common_opt };
+-  const struct argp_child argp_children[] =
+-    { {&common_argp}, {&netfs_std_startup_argp}, {0} };
+-  struct argp argp =
+-    { startup_options, parse_startup_opt, args_doc, doc, argp_children };
+-  mach_port_t bootstrap;
+   struct sockaddr_in addr;
+   int ret;
+ 
+-  err = argp_parse (&argp, argc, argv, 0, 0, 0);
+-  if (err)
+-    error (1, err, "Invalid command line");
+-
+-  task_get_bootstrap_port (mach_task_self (), &bootstrap);
+-  netfs_init ();
+-  
+   if ((main_udp_socket = socket (PF_INET, SOCK_DGRAM, 0)) == -1)
+     error(1, errno, "Socket failed");
+ 
+@@ -436,6 +438,37 @@ main (int argc, char **argv)
+   while ((ret == -1) && (errno == EADDRINUSE));
+   if (ret == -1)
+     error (1, errno, "binding main udp socket");
++}
++
++/* NFS client main program */
++int
++main (int argc, char **argv)
++{
++  pthread_t thread;
++  error_t err;
++
++  struct argp common_argp = { common_options, parse_common_opt };
++  const struct argp_child argp_children[] =
++    { {&common_argp}, {&netfs_std_startup_argp}, {0} };
++  struct argp argp =
++    { startup_options, parse_startup_opt, args_doc, doc, argp_children };
++  mach_port_t bootstrap;
++
++  err = argp_parse (&argp, argc, argv, 0, 0, 0);
++  if (err)
++    error (1, err, "Invalid command line");
++
++  if (! write_size)
++    write_size = use_tcp ? DEFAULT_TCP_WRITE_SIZE : DEFAULT_WRITE_SIZE;
++
++  /* A server that closes its connection must not end us.  */
++  signal (SIGPIPE, SIG_IGN);
++
++  task_get_bootstrap_port (mach_task_self (), &bootstrap);
++  netfs_init ();
++
++  if (! use_tcp)
++    open_udp_socket ();
+ 
+   err = maptime_map (0, 0, &mapped_time);
+   if (err)
+diff --git a/nfs/mount.c b/nfs/mount.c
+index d1a0ec88..096519fa 100644
+--- a/nfs/mount.c
++++ b/nfs/mount.c
+@@ -147,10 +147,10 @@ mount_root (char *name, char *host)
+     {
+       /* Formulate and send a PMAPPROC_GETPORT request
+ 	 to lookup the mount program on the server.  */
+-      if (connect (main_udp_socket, (struct sockaddr *)&addr,
+-	           sizeof (struct sockaddr_in)) == -1)
++      err = rpc_connect (&addr);
++      if (err)
+ 	{
+-	  error (0, errno, "server mount program");
++	  error (0, err, "server mount program");
+ 	  return 0;
+ 	}
+ 
+@@ -163,7 +163,7 @@ mount_root (char *name, char *host)
+ 
+       *(p++) = htonl (MOUNTPROG);
+       *(p++) = htonl (mount_protocol_version ());
+-      *(p++) = htonl (IPPROTO_UDP);
++      *(p++) = htonl (use_tcp ? IPPROTO_TCP : IPPROTO_UDP);
+       *(p++) = htonl (0);
+       err = conduct_rpc (&rpcbuf, &p);
+       if (!err)
+@@ -184,11 +184,11 @@ mount_root (char *name, char *host)
+ 
+   /* Now, talking to the mount program, fetch a file handle
+      for the root. */
+-  if (connect (main_udp_socket, (struct sockaddr *) &addr,
+-	       sizeof (struct sockaddr_in)) == -1)
++  err = rpc_connect (&addr);
++  if (err)
+     {
+-      error (0, errno, "connect");
+-      goto error_with_rpcbuf;
++      error (0, err, "connect");
++      return 0;
+     }
+ 
+   p = mount_initialize_rpc (MOUNTPROC_MNT, &rpcbuf);
+@@ -237,10 +237,10 @@ mount_root (char *name, char *host)
+     {
+       /* Send another PMAPPROC_GETPORT request to lookup the nfs server. */
+       addr.sin_port = pmapport;
+-      if (connect (main_udp_socket, (struct sockaddr *) &addr,
+-	           sizeof (struct sockaddr_in)) == -1)
++      err = rpc_connect (&addr);
++      if (err)
+ 	{
+-	  error (0, errno, "connect");
++	  error (0, err, "connect");
+ 	  return 0;
+ 	}
+ 
+@@ -252,7 +252,7 @@ mount_root (char *name, char *host)
+ 	}
+       *(p++) = htonl (nfs_program);
+       *(p++) = htonl (nfs_version);
+-      *(p++) = htonl (IPPROTO_UDP);
++      *(p++) = htonl (use_tcp ? IPPROTO_TCP : IPPROTO_UDP);
+       *(p++) = htonl (0);
+       err = conduct_rpc (&rpcbuf, &p);
+       if (!err)
+@@ -271,10 +271,10 @@ mount_root (char *name, char *host)
+     }
+ 
+   addr.sin_port = htons (port);
+-  if (connect (main_udp_socket, (struct sockaddr *) &addr,
+-	       sizeof (struct sockaddr_in)) == -1)
++  err = rpc_connect (&addr);
++  if (err)
+     {
+-      error (0, errno, "connect");
++      error (0, err, "connect");
+       return 0;
+     }
+ 
+diff --git a/nfs/nfs.h b/nfs/nfs.h
+index 0ceaf34f..2bf4acca 100644
+--- a/nfs/nfs.h
++++ b/nfs/nfs.h
+@@ -26,6 +26,7 @@
+ #include "nfs-spec.h"
+ #include <hurd/ihash.h>
+ #include <hurd/netfs.h>
++#include <netinet/in.h>
+ 
+ /* A file handle */
+ struct fhandle
+@@ -78,7 +79,10 @@ struct netnode
+   char *dead_name;
+ };
+ 
+-/* Socket file descriptor for talking to RPC servers. */
++/* Whether to talk to the RPC servers over TCP.  */
++extern int use_tcp;
++
++/* Socket file descriptor for talking to RPC servers over UDP. */
+ extern int main_udp_socket;
+ 
+ /* Our hostname */
+@@ -190,6 +194,7 @@ int *register_fresh_stat (struct node *, int *);
+ 
+ /* rpc.c */
+ int *initialize_rpc (int, int, int, size_t, void **, uid_t, gid_t, gid_t);
++error_t rpc_connect (const struct sockaddr_in *);
+ error_t conduct_rpc (void **, int **);
+ void *timeout_service_thread (void *);
+ void *rpc_receive_thread (void *);
+diff --git a/nfs/rpc.c b/nfs/rpc.c
+index fc1de8f5..aa4fa6a1 100644
+--- a/nfs/rpc.c
++++ b/nfs/rpc.c
+@@ -31,6 +31,11 @@
+ #undef malloc			/* Get rid of the sun block.  */
+ 
+ #include <netinet/in.h>
++#include <netinet/tcp.h>
++#include <sys/socket.h>
++#include <sys/uio.h>
++#include <fcntl.h>
++#include <poll.h>
+ #include <assert-backtrace.h>
+ #include <errno.h>
+ #include <error.h>
+@@ -173,6 +178,174 @@ link_rpc (struct rpc_list **list, struct rpc_list *hdr)
+   *list = hdr;
+ }
+ 
++/* Requests over TCP.  There is one connection, to SERVER_ADDR, made again when
++   it ends.  The receive thread is the only one that closes it; everybody else
++   calls shutdown, which makes that thread's read end.  */
++
++/* How long to wait for a connection, in milliseconds.  */
++#define TCP_CONNECT_TIMEOUT	10000
++
++/* After how many seconds without a reply to take the connection for dead.
++   As long as it lives, TCP itself repeats what got lost.  */
++#define TCP_REPLY_TIMEOUT	60
++
++/* How much the server may send before we have taken it.  The system keeps only
++   16 packets that pfinet has not fetched yet and drops the others, so a larger
++   burst loses its end, and the server waits a second before it repeats it.  */
++#define TCP_RECEIVE_WINDOW	(8 * 1460)
++
++/* No reply is as large as this; the sender and we have lost step.  */
++#define TCP_MAX_RECORD		(16 * 1024 * 1024)
++
++static struct sockaddr_in server_addr;
++
++/* -1 when there is no connection.  TCP_LOCK is held while changing it and while
++   sending, so that requests do not mix.  It is taken before OUTSTANDING_LOCK,
++   never after.  TCP_CHANGE tells of each change.  */
++static int tcp_socket = -1;
++static pthread_mutex_t tcp_lock = PTHREAD_MUTEX_INITIALIZER;
++static pthread_cond_t tcp_change = PTHREAD_COND_INITIALIZER;
++
++/* Counts the connections that have ended.  Changing it needs both locks.  */
++static unsigned int tcp_ended;
++
++/* Connect socket S to SERVER_ADDR, but do not wait for minutes.  */
++static error_t
++tcp_connect (int s)
++{
++  struct pollfd pfd = { .fd = s, .events = POLLOUT };
++  int err = 0;
++  socklen_t len = sizeof err;
++  int flags = fcntl (s, F_GETFL);
++
++  fcntl (s, F_SETFL, flags | O_NONBLOCK);
++  if (connect (s, (struct sockaddr *) &server_addr, sizeof server_addr) == -1)
++    {
++      if (errno != EINPROGRESS && errno != EWOULDBLOCK)
++	return errno;
++      if (poll (&pfd, 1, TCP_CONNECT_TIMEOUT) <= 0)
++	return ETIMEDOUT;
++      if (getsockopt (s, SOL_SOCKET, SO_ERROR, &err, &len) == -1)
++	return errno;
++      if (err)
++	return err;
++    }
++  fcntl (s, F_SETFL, flags);
++  return 0;
++}
++
++/* Make the connection.  TCP_LOCK must be held.  */
++static error_t
++tcp_open (void)
++{
++  /* Servers often want a port below 1024, as a sign that we are root.  Do not
++     take the same one twice in a row: the server may still remember it.  */
++  static unsigned int next;
++  int tries, s, one = 1, window = TCP_RECEIVE_WINDOW;
++  error_t err = EADDRINUSE;
++
++  if (! next)
++    next = mapped_time->seconds;
++
++  for (tries = 0; tries < 400 && (err == EADDRINUSE || err == EADDRNOTAVAIL);
++       tries++)
++    {
++      struct sockaddr_in addr =
++	{ .sin_family = AF_INET, .sin_addr.s_addr = INADDR_ANY };
++
++      addr.sin_port = htons (IPPORT_RESERVED - 1 - next++ % 400);
++      s = socket (PF_INET, SOCK_STREAM, 0);
++      if (s == -1)
++	return errno;
++      setsockopt (s, SOL_SOCKET, SO_RCVBUF, &window, sizeof window);
++      /* Not allowed to have such a port: let the server decide.  */
++      if (bind (s, (struct sockaddr *) &addr, sizeof addr) == -1
++	  && errno != EACCES)
++	err = errno;
++      else
++	err = tcp_connect (s);
++      if (err)
++	close (s);
++    }
++  if (err)
++    return err;
++
++  setsockopt (s, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
++  tcp_socket = s;
++  pthread_cond_broadcast (&tcp_change);
++  return 0;
++}
++
++/* Send the LEN bytes at DATA as one record, over a new connection if there is
++   none.  *ENDED is set to the value of TCP_ENDED that will change when the
++   connection used ends, and with it the hope of a reply.  */
++static error_t
++tcp_send (void *data, size_t len, unsigned int *ended)
++{
++  uint32_t mark = htonl (0x80000000 | len);	/* The last fragment.  */
++  struct iovec iov[2] = { { &mark, sizeof mark }, { data, len } };
++  struct iovec *v = iov;
++  error_t err = 0;
++
++  pthread_mutex_lock (&tcp_lock);
++  *ended = tcp_ended;
++  if (tcp_socket == -1)
++    err = tcp_open ();
++  while (! err && v < iov + 2)
++    {
++      ssize_t n = writev (tcp_socket, v, iov + 2 - v);
++
++      if (n == -1 && errno == EINTR)
++	continue;
++      if (n == -1)
++	{
++	  err = errno;
++	  shutdown (tcp_socket, SHUT_RDWR);
++	  break;
++	}
++      while (v < iov + 2 && n >= v->iov_len)
++	n -= v++->iov_len;
++      if (v < iov + 2)
++	{
++	  v->iov_base += n;
++	  v->iov_len -= n;
++	}
++    }
++  pthread_mutex_unlock (&tcp_lock);
++  return err;
++}
++
++/* End the connection whose end will change TCP_ENDED from ENDED.  */
++static void
++tcp_give_up (unsigned int ended)
++{
++  pthread_mutex_lock (&tcp_lock);
++  if (tcp_socket != -1 && tcp_ended == ended)
++    shutdown (tcp_socket, SHUT_RDWR);
++  pthread_mutex_unlock (&tcp_lock);
++}
++
++/* Talk to the server at ADDR from now on.  */
++error_t
++rpc_connect (const struct sockaddr_in *addr)
++{
++  error_t err;
++
++  if (! use_tcp)
++    return (connect (main_udp_socket, (const struct sockaddr *) addr,
++		     sizeof *addr) == -1 ? errno : 0);
++
++  pthread_mutex_lock (&tcp_lock);
++  if (tcp_socket != -1)
++    shutdown (tcp_socket, SHUT_RDWR);
++  while (tcp_socket != -1)
++    pthread_cond_wait (&tcp_change, &tcp_lock);
++  server_addr = *addr;
++  err = tcp_open ();
++  pthread_mutex_unlock (&tcp_lock);
++  return err;
++}
++
+ /* Send the specified RPC message.  *RPCBUF is the initialized buffer
+    from a previous initialize_rpc call; *PP, the payload, points past
+    the filledin args.  Set *PP to the address of the reply contents
+@@ -183,7 +356,7 @@ error_t
+ conduct_rpc (void **rpcbuf, int **pp)
+ {
+   struct rpc_list *hdr = *rpcbuf;
+-  error_t err;
++  error_t err = 0;
+   size_t cc, nc;
+   int timeout = initial_transmit_timeout;
+   time_t lasttrans;
+@@ -192,7 +365,9 @@ conduct_rpc (void **rpcbuf, int **pp)
+   int xid;
+   int n;
+   int cancel;
+-  
++  int wait;
++  unsigned int ended = 0;
++
+   pthread_mutex_lock (&outstanding_lock);
+ 
+   link_rpc (&outstanding_rpcs, hdr);
+@@ -212,21 +387,38 @@ conduct_rpc (void **rpcbuf, int **pp)
+       /* Issue the RPC.  */
+       lasttrans = mapped_time->seconds;
+       ntransmit++;
++      wait = timeout;
+       nc = (void *) *pp - *rpcbuf - sizeof (struct rpc_list);
+-      cc = write (main_udp_socket, *rpcbuf + sizeof (struct rpc_list), nc);
+-      if (cc == -1)
++      if (use_tcp)
+ 	{
+-	  unlink_rpc (hdr);
++	  /* Sending may take long, and the receive thread must go on.  */
+ 	  pthread_mutex_unlock (&outstanding_lock);
+-	  return errno;
++	  err = tcp_send (*rpcbuf + sizeof (struct rpc_list), nc, &ended);
++	  pthread_mutex_lock (&outstanding_lock);
++	  if (!err)
++	    wait = TCP_REPLY_TIMEOUT;
+ 	}
+-      else 
+-	assert_backtrace (cc == nc);
+-      
++      else
++	{
++	  cc = write (main_udp_socket, *rpcbuf + sizeof (struct rpc_list), nc);
++	  if (cc == -1)
++	    {
++	      unlink_rpc (hdr);
++	      pthread_mutex_unlock (&outstanding_lock);
++	      return errno;
++	    }
++	  else
++	    assert_backtrace (cc == nc);
++	}
++
+       /* Wait for reply.  */
+       cancel = 0;
+       while (!hdr->reply
+-	     && (mapped_time->seconds - lasttrans < timeout)
++	     && (mapped_time->seconds - lasttrans < wait)
++	     /* When the connection ended, send again over a new one, but not
++		more than once a second.  */
++	     && !(use_tcp && !err && tcp_ended != ended
++		  && mapped_time->seconds != lasttrans)
+ 	     && !cancel)
+ 	cancel = pthread_hurd_cond_wait_np (&rpc_wakeup, &outstanding_lock);
+   
+@@ -242,6 +434,13 @@ conduct_rpc (void **rpcbuf, int **pp)
+          otherwise, retransmit and continue to wait.  */
+       if (!hdr->reply)
+ 	{
++	  if (use_tcp && !err && tcp_ended == ended)
++	    {
++	      pthread_mutex_unlock (&outstanding_lock);
++	      tcp_give_up (ended);
++	      pthread_mutex_lock (&outstanding_lock);
++	    }
++
+ 	  timeout *= 2;
+ 	  if (timeout > max_transmit_timeout)
+ 	    timeout = max_transmit_timeout;
+@@ -374,6 +573,130 @@ timeout_service_thread (void *arg)
+   return NULL;
+ }
+ 
++/* Give the reply at BUF to the RPC that waits for it, which will free it.
++   Return zero when there is none.  */
++static int
++deliver_reply (void *buf)
++{
++  struct rpc_list *r;
++  int xid = *(int *)buf;
++
++  pthread_mutex_lock (&outstanding_lock);
++
++  /* Find the rpc that we just fulfilled.  */
++  for (r = outstanding_rpcs; r; r = r->next)
++    {
++      if (* (int *) &r[1] == xid)
++	{
++	  unlink_rpc (r);
++	  r->reply = buf;
++	  pthread_cond_broadcast (&rpc_wakeup);
++	  break;
++	}
++    }
++#if 0
++  if (! r)
++    fprintf (stderr, "NFS dropping reply xid %d\n", xid);
++#endif
++  pthread_mutex_unlock (&outstanding_lock);
++
++  return r != NULL;
++}
++
++/* Read exactly LEN bytes from S.  Return zero if they do not come.  */
++static int
++tcp_read (int s, void *buf, size_t len)
++{
++  while (len)
++    {
++      ssize_t n = read (s, buf, len);
++
++      if (n == -1 && errno == EINTR)
++	continue;
++      if (n <= 0)
++	return 0;
++      buf += n;
++      len -= n;
++    }
++  return 1;
++}
++
++/* Return the next record from S in malloced storage, or NULL if there will be
++   none.  */
++static void *
++tcp_read_record (int s)
++{
++  char *buf = NULL;
++  size_t size = 0;
++  uint32_t mark;
++
++  do
++    {
++      size_t len;
++      char *new;
++
++      if (! tcp_read (s, &mark, sizeof mark))
++	break;
++      mark = ntohl (mark);
++      len = mark & 0x7fffffff;
++      if (size + len > TCP_MAX_RECORD)
++	break;
++
++      /* Never less than UDP has for the heads of replies.  */
++      new = realloc (buf, size + len + 1024);
++      if (! new)
++	break;
++      buf = new;
++      if (! tcp_read (s, buf + size, len))
++	break;
++      size += len;
++
++      if (mark & 0x80000000)
++	{
++	  if (size < sizeof (int))
++	    break;
++	  return buf;
++	}
++    }
++  while (1);
++
++  free (buf);
++  return NULL;
++}
++
++/* The same as rpc_receive_thread, for TCP.  */
++static void
++tcp_receive (void)
++{
++  while (1)
++    {
++      void *buf;
++      int s;
++
++      pthread_mutex_lock (&tcp_lock);
++      while (tcp_socket == -1)
++	pthread_cond_wait (&tcp_change, &tcp_lock);
++      s = tcp_socket;
++      pthread_mutex_unlock (&tcp_lock);
++
++      while ((buf = tcp_read_record (s)))
++	if (! deliver_reply (buf))
++	  free (buf);
++
++      /* Nobody sends into it any more, if the end came from us.  */
++      shutdown (s, SHUT_RDWR);
++      pthread_mutex_lock (&tcp_lock);
++      close (s);
++      tcp_socket = -1;
++      pthread_mutex_lock (&outstanding_lock);
++      tcp_ended++;
++      pthread_cond_broadcast (&rpc_wakeup);
++      pthread_mutex_unlock (&outstanding_lock);
++      pthread_cond_broadcast (&tcp_change);
++      pthread_mutex_unlock (&tcp_lock);
++    }
++}
++
+ /* Dedicate thread to receive RPC replies, register them on the queue
+    of pending wakeups, and deal appropriately.  */
+ void *
+@@ -385,6 +708,9 @@ rpc_receive_thread (void *arg)
+ 
+   pthread_setname_np (pthread_self (), "rpc_receive");
+ 
++  if (use_tcp)
++    tcp_receive ();
++
+   /* Allocate a receive buffer.  */
+   buf = malloc (1024 + read_size);
+   assert_backtrace (buf);
+@@ -397,39 +723,13 @@ rpc_receive_thread (void *arg)
+           error (0, errno, "nfs read");
+           continue;
+         }
+-      else
+-        {
+-          struct rpc_list *r;
+-          int xid = *(int *)buf;
+-
+-          pthread_mutex_lock (&outstanding_lock);
+-
+-          /* Find the rpc that we just fulfilled.  */
+-          for (r = outstanding_rpcs; r; r = r->next)
+-    	    {
+-    	      if (* (int *) &r[1] == xid)
+-	        {
+-	          unlink_rpc (r);
+-	          r->reply = buf;
+-	          pthread_cond_broadcast (&rpc_wakeup);
+-		  break;
+-	        }
+-	    }
+-#if 0
+-	  if (! r)
+-	    fprintf (stderr, "NFS dropping reply xid %d\n", xid);
+-#endif
+-	  pthread_mutex_unlock (&outstanding_lock);
+-
+-	  /* If r is not null then we had a message from a pending
+-	     (i.e. known) rpc.  Thus, it was fulfilled and if we want
+-	     to get another request, a new buffer is needed.  */
+-	  if (r)
+-	    {
+-              buf = malloc (1024 + read_size);
+-              assert_backtrace (buf);
+-	    }
+-        }
++      /* If it was for an RPC that waits for it, the buffer is gone with it,
++	 and a new one is needed for the next.  */
++      else if (deliver_reply (buf))
++	{
++	  buf = malloc (1024 + read_size);
++	  assert_backtrace (buf);
++	}
+     }
+ 
+   return NULL;

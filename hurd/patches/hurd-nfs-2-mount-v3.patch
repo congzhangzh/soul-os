@@ -1,0 +1,103 @@
+nfs: with NFS version 3, use version 3 of the mount protocol
+
+Applies to: GNU Hurd, git 21702377adec7cbab9671a1839d0c297e9d3b13d, after hurd-nfs-1-fixes.patch.
+
+Version 1 of the mount protocol belongs to NFS version 2; its file handles have 32 bytes at most.
+
+ nfs/mount.c | 42 +++++++++++++++++++++++++++++++++---------
+ nfs/mount.h |  1 +
+ 2 files changed, 34 insertions(+), 9 deletions(-)
+
+diff --git a/nfs/mount.c b/nfs/mount.c
+index 44a29180..d1a0ec88 100644
+--- a/nfs/mount.c
++++ b/nfs/mount.c
+@@ -80,6 +80,14 @@ pmap_initialize_rpc (int procnum, void **buf)
+   return initialize_rpc (PMAPPROG, PMAPVERS, procnum, 0, buf, 0, 0, -1);
+ }
+ 
++/* The version of the mount protocol for the version of NFS in use.  Version 1
++   belongs to NFS version 2 and has room only for handles of 32 bytes.  */
++static int
++mount_protocol_version (void)
++{
++  return protocol_version == 3 ? MOUNTVERS3 : MOUNTVERS;
++}
++
+ /* Set up an RPC for procedure PROCNUM for talking to the mount
+    server.  Allocate storage with malloc and point *BUF at it; caller
+    must free this when done.  Return the address where the args for
+@@ -87,7 +95,8 @@ pmap_initialize_rpc (int procnum, void **buf)
+ static int *
+ mount_initialize_rpc (int procnum, void **buf)
+ {
+-  return initialize_rpc (MOUNTPROG, MOUNTVERS, procnum, 0, buf, 0, 0, -1);
++  return initialize_rpc (MOUNTPROG, mount_protocol_version (), procnum, 0,
++			 buf, 0, 0, -1);
+ }
+ 
+ /* Using the mount protocol, lookup NAME at host HOST.
+@@ -153,7 +162,7 @@ mount_root (char *name, char *host)
+ 	}
+ 
+       *(p++) = htonl (MOUNTPROG);
+-      *(p++) = htonl (MOUNTVERS);
++      *(p++) = htonl (mount_protocol_version ());
+       *(p++) = htonl (IPPROTO_UDP);
+       *(p++) = htonl (0);
+       err = conduct_rpc (&rpcbuf, &p);
+@@ -207,7 +216,18 @@ mount_root (char *name, char *host)
+       goto error_with_rpcbuf;
+     }
+ 
+-  mount_fhandle.size = NFS2_FHSIZE;
++  if (protocol_version == 3)
++    {
++      mount_fhandle.size = ntohl (*p);
++      p++;
++      if (mount_fhandle.size > NFS3_FHSIZE)
++	{
++	  error (0, EBADRPC, "%s", name);
++	  goto error_with_rpcbuf;
++	}
++    }
++  else
++    mount_fhandle.size = NFS2_FHSIZE;
+   memcpy(&mount_fhandle.data, p, mount_fhandle.size);
+   free (rpcbuf);
+ 
+@@ -261,12 +281,16 @@ mount_root (char *name, char *host)
+   mounted_hostname = host;
+   mounted_nfs_port = port;
+ 
+-  /* The handle returned by the mount server is always NFS2_FHSIZE.
+-     The handle on NFSv3 can be larger. An NFS server lookup for
+-     the root node succeeds with the handle from the mount server
+-     but a longer handle is returned as the true identity. This is
+-     the one that must be maintained by the root node.
+-     So refetch it here... */
++  /* Version 3 of the mount protocol gives the true handle.  */
++  if (protocol_version == 3)
++    {
++      lookup_fhandle (&mount_fhandle, &np);
++      pthread_mutex_unlock (&np->lock);
++      return np;
++    }
++
++  /* Look the root up once, so that the node has the handle that the NFS
++     server itself uses for it.  */
+   p = initialize_rpc(nfs_program,
+ 		     nfs_version,
+ 		     NFSPROC_LOOKUP (protocol_version),
+diff --git a/nfs/mount.h b/nfs/mount.h
+index 4cb62a83..eafedb39 100644
+--- a/nfs/mount.h
++++ b/nfs/mount.h
+@@ -25,6 +25,7 @@
+ 
+ #define MOUNTPROG 100005
+ #define MOUNTVERS 1
++#define MOUNTVERS3 3		/* For NFS version 3; see RFC 1813.  */
+ 
+ /* Obnoxious arbitrary limits */
+ #define MOUNT_MNTPATHLEN 1024

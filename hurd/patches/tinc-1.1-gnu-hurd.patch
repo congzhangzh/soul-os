@@ -1,0 +1,294 @@
+Support for the GNU/Hurd
+
+Applies to: tinc 1.1, git 211e3dfaef32d8736962e25f0b096dad951b7104 (version 1.1pre18).
+
+The Hurd's TCP/IP server, pfinet, makes tunnel interfaces itself and offers them as /dev/tunN: one raw IP packet
+for each read or write. The new src/gnu/device.c uses that, and asks pfinet for the interface when it is missing.
+
+ src/dropin.h        |   5 ++
+ src/gnu/device.c    | 160 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ src/gnu/meson.build |   4 ++
+ src/gnu/pfinet.c    |  55 ++++++++++++++++++
+ src/gnu/pfinet.h    |   7 +++
+ src/meson.build     |   2 +
+ 6 files changed, 233 insertions(+)
+
+diff --git a/src/dropin.h b/src/dropin.h
+index 6fa7a9d..3fe12a6 100644
+--- a/src/dropin.h
++++ b/src/dropin.h
+@@ -73,6 +73,11 @@ extern int gettimeofday(struct timeval *, void *);
+ 
+ #define CLAMP(val, min, max) MIN((max), MAX((min), (val)))
+ 
++#if defined(__GNU__) && !defined(PATH_MAX)
++// The Hurd has no limit, so it does not define one.
++#define PATH_MAX 4096
++#endif
++
+ #ifdef _MSC_VER
+ 
+ #define PATH_MAX MAX_PATH
+diff --git a/src/gnu/device.c b/src/gnu/device.c
+new file mode 100644
+index 0000000..2382e7f
+--- /dev/null
++++ b/src/gnu/device.c
+@@ -0,0 +1,160 @@
++/*
++    device.c -- Interaction with the tunnel devices of pfinet, the GNU/Hurd's TCP/IP server
++
++    This program is free software; you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation; either version 2 of the License, or
++    (at your option) any later version.
++
++    This program is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License along
++    with this program; if not, write to the Free Software Foundation, Inc.,
++    51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
++*/
++
++/*
++    There is no tun driver in the kernel here. The TCP/IP stack is an ordinary program, pfinet, and it makes
++    a tunnel interface when it is told to: then it puts itself on /dev/tunN, where every read() gives one
++    raw IP packet that the system sends out of the interface, and every write() takes one in. Only one
++    program at a time can have the node open.
++*/
++
++#include "../system.h"
++
++#include <net/if.h>
++
++#include "../conf.h"
++#include "../device.h"
++#include "../logger.h"
++#include "../names.h"
++#include "../route.h"
++#include "../utils.h"
++#include "../xalloc.h"
++#include "pfinet.h"
++
++#define DEFAULT_DEVICE "/dev/tun0"
++
++int device_fd = -1;
++char *device = NULL;
++char *iface = NULL;
++static const char *device_info = "GNU/Hurd pfinet tun device";
++
++// pfinet ends, and the whole network with it, when it cannot make the node. So ask only for names it is sure to take.
++static bool valid_name(const char *name) {
++	return !strncmp(name, "tun", 3) && name[3] && strlen(name) < IF_NAMESIZE && strspn(name + 3, "0123456789") == strlen(name + 3);
++}
++
++static bool setup_device(void) {
++	if(routing_mode != RMODE_ROUTER) {
++		logger(DEBUG_ALWAYS, LOG_ERR, "The Hurd's tun devices carry IP packets only: Mode = router is the only one that works");
++		return false;
++	}
++
++	if(!get_config_string(lookup_config(&config_tree, "Device"), &device)) {
++		device = xstrdup(DEFAULT_DEVICE);
++	}
++
++	const char *name = strrchr(device, '/');
++	name = name ? name + 1 : device;
++
++	if(strncmp(device, "/dev/", 5) || name != device + 5 || !valid_name(name)) {
++		logger(DEBUG_ALWAYS, LOG_ERR, "Device = %s: only /dev/tun0, /dev/tun1 and so on work here", device);
++		return false;
++	}
++
++	if(get_config_string(lookup_config(&config_tree, "Interface"), &iface) && strcmp(iface, name)) {
++		logger(DEBUG_ALWAYS, LOG_WARNING, "Interface = %s ignored: the interface of %s is always %s", iface, device, name);
++	}
++
++	free(iface);
++	iface = xstrdup(name);
++
++	// Without the interface the node may still be there, as a plain file left by an earlier boot.
++	if(!if_nametoindex(name)) {
++		int err = pfinet_add_interface(name);
++
++		if(err) {
++			logger(DEBUG_ALWAYS, LOG_ERR, "Could not make the interface %s in pfinet: %s", name, strerror(err));
++			return false;
++		}
++	}
++
++	// pfinet looks at O_NONBLOCK only here, not in a later fcntl().
++	device_fd = open(device, O_RDWR | O_NONBLOCK);
++
++	if(device_fd < 0) {
++		logger(DEBUG_ALWAYS, LOG_ERR, "Could not open %s: %s", device, strerror(errno));
++		return false;
++	}
++
++	fcntl(device_fd, F_SETFD, FD_CLOEXEC);
++
++	logger(DEBUG_ALWAYS, LOG_INFO, "%s is a %s", device, device_info);
++
++	return true;
++}
++
++static void close_device(void) {
++	close(device_fd);
++	device_fd = -1;
++
++	free(device);
++	device = NULL;
++	free(iface);
++	iface = NULL;
++}
++
++static bool read_packet(vpn_packet_t *packet) {
++	ssize_t inlen = read(device_fd, DATA(packet) + 14, MTU - 14);
++
++	if(inlen <= 0) {
++		logger(DEBUG_ALWAYS, LOG_ERR, "Error while reading from %s %s: %s", device_info, device, strerror(errno));
++		return false;
++	}
++
++	switch(DATA(packet)[14] >> 4) {
++	case 4:
++		DATA(packet)[12] = 0x08;
++		DATA(packet)[13] = 0x00;
++		break;
++
++	case 6:
++		DATA(packet)[12] = 0x86;
++		DATA(packet)[13] = 0xDD;
++		break;
++
++	default:
++		logger(DEBUG_TRAFFIC, LOG_ERR, "Unknown IP version %d while reading packet from %s %s",
++		       DATA(packet)[14] >> 4, device_info, device);
++		return false;
++	}
++
++	memset(DATA(packet), 0, 12);
++	packet->len = inlen + 14;
++
++	logger(DEBUG_TRAFFIC, LOG_DEBUG, "Read packet of %d bytes from %s", packet->len, device_info);
++
++	return true;
++}
++
++static bool write_packet(vpn_packet_t *packet) {
++	logger(DEBUG_TRAFFIC, LOG_DEBUG, "Writing packet of %d bytes to %s", packet->len, device_info);
++
++	if(write(device_fd, DATA(packet) + 14, packet->len - 14) < 0) {
++		logger(DEBUG_ALWAYS, LOG_ERR, "Error while writing to %s %s: %s", device_info, device, strerror(errno));
++		return false;
++	}
++
++	return true;
++}
++
++const devops_t os_devops = {
++	.setup = setup_device,
++	.close = close_device,
++	.read = read_packet,
++	.write = write_packet,
++};
+diff --git a/src/gnu/meson.build b/src/gnu/meson.build
+new file mode 100644
+index 0000000..b49d2c2
+--- /dev/null
++++ b/src/gnu/meson.build
+@@ -0,0 +1,4 @@
++src_tincd += [
++  files('device.c', 'pfinet.c'),
++  src_event_select,
++]
+diff --git a/src/gnu/pfinet.c b/src/gnu/pfinet.c
+new file mode 100644
+index 0000000..fd64dbd
+--- /dev/null
++++ b/src/gnu/pfinet.c
+@@ -0,0 +1,55 @@
++/*
++    pfinet.c -- Ask pfinet, the GNU/Hurd's TCP/IP server, for a tunnel interface
++
++    This program is free software; you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation; either version 2 of the License, or
++    (at your option) any later version.
++
++    This program is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License along
++    with this program; if not, write to the Free Software Foundation, Inc.,
++    51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
++*/
++
++// On its own because the Hurd's headers and tinc's event.h both define io_t.
++
++#include <errno.h>
++#include <stdio.h>
++
++#include <hurd.h>
++#include <hurd/fs.h>
++#include <hurd/fsys.h>
++
++#include "pfinet.h"
++
++// The same as: fsysopts /servers/socket/2 --interface=NAME
++int pfinet_add_interface(const char *name) {
++	char options[64];
++	int len = snprintf(options, sizeof(options), "--interface=%s", name) + 1;
++
++	if(len > (int)sizeof(options)) {
++		return ENAMETOOLONG;
++	}
++
++	file_t node = file_name_lookup("/servers/socket/2", 0, 0);
++
++	if(node == MACH_PORT_NULL) {
++		return errno;
++	}
++
++	mach_port_t control;
++	error_t err = file_getcontrol(node, &control);
++	mach_port_deallocate(mach_task_self(), node);
++
++	if(!err) {
++		err = fsys_set_options(control, options, len, 0);
++		mach_port_deallocate(mach_task_self(), control);
++	}
++
++	return err;
++}
+diff --git a/src/gnu/pfinet.h b/src/gnu/pfinet.h
+new file mode 100644
+index 0000000..c7b0830
+--- /dev/null
++++ b/src/gnu/pfinet.h
+@@ -0,0 +1,7 @@
++#ifndef TINC_GNU_PFINET_H
++#define TINC_GNU_PFINET_H
++
++// Make the tunnel interface NAME ("tun0") in the system's TCP/IP server. Returns 0 or an errno value.
++extern int pfinet_add_interface(const char *name);
++
++#endif
+diff --git a/src/meson.build b/src/meson.build
+index 6399ddb..d5defc5 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -200,6 +200,8 @@ elif os_name == 'sunos'
+   subdir('solaris')
+ elif os_name == 'windows'
+   subdir('windows')
++elif os_name == 'gnu'
++  subdir('gnu')
+ endif
+ 
+ foreach h : check_headers

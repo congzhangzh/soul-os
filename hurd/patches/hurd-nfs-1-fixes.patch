@@ -1,0 +1,177 @@
+nfs: small repairs of the NFS client
+
+Applies to: GNU Hurd, git 21702377adec7cbab9671a1839d0c297e9d3b13d (also to Debian's hurd 0.9.git20261028).
+
+- A read whose RPC failed was repeated without end, and its buffer was lost; now the error is returned.
+- Two RPCs could get the same transaction ID, and with it each other's reply.
+- A node made by mkdir, create, symlink or mknod over NFS version 3 came back unlocked.
+- mkdir and rmdir of "name/" sent the slash to the server, which refuses the request as garbage ("RPC struct is bad").
+- cp reported "failed to preserve authorship" for every file and failed: setting the author to the owner now succeeds.
+- statfs over NFS version 3 left f_frsize unset, so df showed nonsense; the block size is now 4096 instead of 1.
+- --pmap-port was in the help but not accepted.
+- The check for access leaked its buffer.
+
+ nfs/main.c |  5 +++++
+ nfs/ops.c  | 49 ++++++++++++++++++++++++++++++++++++++++++++-----
+ nfs/rpc.c  | 12 +++++++++---
+ 3 files changed, 58 insertions(+), 8 deletions(-)
+
+diff --git a/nfs/main.c b/nfs/main.c
+index 66099198..97368571 100644
+--- a/nfs/main.c
++++ b/nfs/main.c
+@@ -362,6 +362,11 @@ parse_startup_opt (int key, char *arg, struct argp_state *state)
+       }
+       break;
+ 
++    case OPT_PMAP_PORT:
++      pmap_service_number = atoi (arg);
++      pmap_service_name = pmap_service_number ? NULL : arg;
++      break;
++
+     case ARGP_KEY_ARG:
+       if (state->arg_num == 0)
+ 	remote_fs = arg;
+diff --git a/nfs/ops.c b/nfs/ops.c
+index c95fb0d4..6cc2c7a8 100644
+--- a/nfs/ops.c
++++ b/nfs/ops.c
+@@ -210,7 +210,10 @@ process_create_reply (struct iouser *cred,
+ 	err = nfs_lookup_rpc (cred, np, name, newnp);
+       }
+       else
+-	pthread_mutex_unlock (&np->lock);
++	{
++	  pthread_mutex_unlock (&np->lock);
++	  pthread_mutex_lock (&(*newnp)->lock);
++	}
+     }
+   else
+     {
+@@ -309,10 +312,16 @@ netfs_attempt_chown (struct iouser *cred, struct node *np,
+ /* Implement the netfs_attempt_chauthor callback as described in
+    <hurd/netfs.h>.  */
+ error_t
+-netfs_attempt_chauthor (struct iouser *cred, struct node *rp,
++netfs_attempt_chauthor (struct iouser *cred, struct node *np,
+ 			uid_t author)
+ {
+-  return EOPNOTSUPP;
++  /* The protocol has no author; we report the owner.  Setting that is what cp
++     does to every copy, so it must not fail.  */
++  error_t err = netfs_validate_stat (np, cred);
++
++  if (!err && author != np->nn_stat.st_uid)
++    err = EOPNOTSUPP;
++  return err;
+ }
+ 
+ /* Implement the netfs_attempt_chmod callback as described in
+@@ -492,15 +501,19 @@ netfs_attempt_statfs_v3 (struct iouser *cred, struct node *np,
+ 
+       if (!err)
+ 	{
+-	  /* NFS V3 does not support the concept of blocks */
+-	  st->f_bsize = 1;
++	  /* NFS V3 does not support the concept of blocks; it counts bytes.
++	     Programs do not expect blocks of one byte, so make larger ones.  */
++	  st->f_bsize = st->f_frsize = 4096;
+ 
+ 	  /* uint64t FSSTAT3resok.tbytes */
+ 	  p = xdr_decode_64bit(p, &st->f_blocks);
++	  st->f_blocks /= 4096;
+ 	  /* uint64t FSSTAT3resok.fbytes */
+ 	  p = xdr_decode_64bit(p, &st->f_bfree);
++	  st->f_bfree /= 4096;
+ 	  /* uint64t FSSTAT3resok.abytes */
+ 	  p = xdr_decode_64bit(p, &st->f_bavail);
++	  st->f_bavail /= 4096;
+ 	  /* uint64t FSSTAT3resok.tfiles */
+ 	  p = xdr_decode_64bit(p, &st->f_files);
+ 	  /* uint64t FSSTAT3resok.ffiles */
+@@ -634,6 +647,19 @@ netfs_attempt_read (struct iouser *cred, struct node *np,
+ 	      return 0;
+ 	    }
+ 	}
++      else
++	{
++	  free (rpcbuf);
++
++	  /* Give what we have; the next read will meet the error again.  */
++	  if (amt != *len)
++	    {
++	      *len -= amt;
++	      return 0;
++	    }
++	  *len = 0;
++	  return err;
++	}
+     }
+   return 0;
+ }
+@@ -851,6 +877,16 @@ nfs_lookup_rpc (struct iouser *cred, struct node *np,
+   return err;
+ }
+ 
++/* mkdir ("a/b/") arrives here with the name "b/", which servers refuse as
++   garbage.  Evaluate to a copy of NAME without slashes at the end.  */
++#define STRIP_SLASHES(name)						\
++  ({									\
++    size_t _len = strlen (name);					\
++    while (_len > 1 && (name)[_len - 1] == '/')				\
++      _len--;								\
++    strndupa (name, _len);						\
++  })
++
+ /* Implement the netfs_attempt_mkdir callback as described in
+    <hurd/netfs.h>.  */
+ error_t
+@@ -872,6 +908,7 @@ netfs_attempt_mkdir (struct iouser *cred, struct node *np,
+       mode &= ~S_ISUID;
+     }
+ 
++  name = STRIP_SLASHES (name);
+   purge_lookup_cache (np, name, strlen (name));
+ 
+   p = nfs_initialize_rpc (NFSPROC_MKDIR (protocol_version),
+@@ -936,6 +973,7 @@ netfs_attempt_rmdir (struct iouser *cred, struct node *np,
+ 
+   /* Should we do the same sort of thing here as with attempt_unlink? */
+ 
++  name = STRIP_SLASHES (name);
+   purge_lookup_cache (np, name, strlen (name));
+ 
+   p = nfs_initialize_rpc (NFSPROC_RMDIR (protocol_version),
+@@ -1692,6 +1730,7 @@ netfs_report_access (struct iouser *cred,
+ 			| (ret & execute_check ? O_EXEC : 0));
+ 	    }
+ 	}
++      free (rpcbuf);
+       return err;
+     }
+ }
+diff --git a/nfs/rpc.c b/nfs/rpc.c
+index ebd7bd1d..fc1de8f5 100644
+--- a/nfs/rpc.c
++++ b/nfs/rpc.c
+@@ -62,11 +62,17 @@ static inline int
+ generate_xid (void)
+ {
+   static int nextxid;
+-  
++  static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++  int xid;
++
++  /* Two RPCs with the same ID would get each other's reply.  */
++  pthread_mutex_lock (&lock);
+   if (nextxid == 0)
+     nextxid = mapped_time->seconds;
+-  
+-  return nextxid++;
++  xid = nextxid++;
++  pthread_mutex_unlock (&lock);
++
++  return xid;
+ }
+ 
+ /* Set up an RPC for procdeure RPC_PROC for talking to the server
