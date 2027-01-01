@@ -6,6 +6,7 @@
 - `patches/wlroots-0.20.2-hurd.patch`: the machine's own screen, keyboard and mouse (`backend/hurd/`), two names a newer xkbcommon
   has, and two lines in tinywl so that grim can take a picture.
 - `rdp/`: the RDP kit's server inside the Hurd. `net/`: a tinc node and an NFS client that talks to a Linux server of today, with [their own page](net/README.md).
+  `web/`: a browser, PipeWire, and Chromium from a Linux machine as a window of the Hurd's desktop, also with [a page](web/README.md).
 - `headers/`: what libdrm asks the BSDs for. `linux/input-event-codes.h` is needed too: copy it from a Linux machine into `/usr/local/include/linux`.
 
 ## The first window (2027-01-01)
@@ -46,7 +47,7 @@ The whole of it runs on the machine's own screen: the dock, the menu bar, the cl
 5. As root, `XDG_RUNTIME_DIR` a folder of its own (mode 700), `LD_LIBRARY_PATH=/usr/local/lib GI_TYPELIB_PATH=/usr/local/lib/girepository-1.0
    XDG_DATA_DIRS=/usr/local/share:/usr/share bash SOUL/soul hurd`.
 
-Not there: X11 programs, sound, and what Soul asks Linux's /proc for (the inspector's numbers, who uses a camera). Not tried: the lock.
+Not there: X11 programs, and what Soul asks Linux's /proc for (the inspector's numbers, who uses a camera). Not tried: the lock.
 
 ## A session over RDP, from the Hurd itself (2027-01-01)
 
@@ -58,9 +59,11 @@ own for an ordinary user.
 3. As root: `rdp/soul-rdp start` (also `stop`, `state`, and a user's name after it). It listens on port 3388. In QEMU, `hostfwd=tcp:ADDRESS:23388-:3388` lets others in.
 
 Shown: the login with the user's password, the desktop, typing, and that a wrong password is refused; the server comes back when it ends.
-The picture goes as AV1 (libaom) or RemoteFX. Not there yet: sound, H.264 and AV2, files and USB over RDP, and the session manager: one user, one desktop.
+The picture goes as AV1 (libaom) or RemoteFX. Sound goes along when PipeWire is there ([web/](web/README.md)). Not there yet: H.264 and AV2, files and USB over RDP,
+the client's own screen size (it scales the 1280x720), and the session manager: one user, one desktop.
 
-`gnumach-image-amd64-smp` lets the Hurd use several CPUs: seven programs at once took 1.6 s instead of about 10. Only what the command `/usr/sbin/smp` starts
+**Only for a machine you can lose:** this kernel stopped once in a parallel build (`vm_page_seg_free_to_buddy: Assertion failed`), and the disk needed a
+repair by hand. `gnumach-image-amd64-smp` lets the Hurd use several CPUs: seven programs at once took 1.6 s instead of about 10. Only what the command `/usr/sbin/smp` starts
 runs on them, with the whole path of the program: `/usr/sbin/smp /usr/bin/ninja -j7`.
 
 ## The machine's screen over RDP

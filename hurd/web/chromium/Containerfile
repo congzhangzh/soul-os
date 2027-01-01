@@ -1,0 +1,18 @@
+# A Linux side for the Hurd's Chromium: Chromium, sshd for one user with a key, and waypipe's C program of the same version as on the Hurd.
+# podman build -t hurd-chromium -f Containerfile . (waypipe-0.10.6.tgz beside it: the tag v0.10.6 of waypipe)
+ARG BASE=docker.io/library/debian:trixie-slim
+FROM ${BASE}
+USER root
+RUN apt-get update -o Acquire::Retries=10 && DEBIAN_FRONTEND=noninteractive apt-get install -y -o Acquire::Retries=10 --no-install-recommends \
+      chromium openssh-server fonts-dejavu-core ca-certificates dbus meson ninja-build gcc libc6-dev pkg-config python3 liblz4-dev libzstd-dev \
+      libwayland-dev libwayland-bin && rm -rf /var/lib/apt/lists/*
+COPY waypipe-0.10.6.tgz /tmp/
+RUN cd /tmp && tar xf waypipe-0.10.6.tgz && cd waypipe-0.10.6 && meson setup b --prefix=/usr/local --buildtype=release -Dwerror=false \
+      -Dbuild_rs=false -Dbuild_c=true -Dman-pages=disabled -Dtests=false -Dwith_video=disabled -Dwith_dmabuf=disabled -Dwith_systemtap=false \
+      && ninja -C b install && rm -rf /tmp/waypipe*
+RUN id web 2>/dev/null || useradd -m -s /bin/bash web; usermod -p '*' web; mkdir -p /run/sshd; install -d -m700 -o web -g web /home/web/.ssh
+COPY chromium-far /usr/local/bin/chromium-far
+COPY start.sh /usr/local/bin/start.sh
+RUN chmod 755 /usr/local/bin/chromium-far /usr/local/bin/start.sh
+ENTRYPOINT []
+CMD ["/usr/local/bin/start.sh"]

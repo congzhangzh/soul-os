@@ -1,0 +1,44 @@
+diff --git a/lib/wp/log.c b/lib/wp/log.c
+index efadbe1..ef195f3 100644
+--- a/lib/wp/log.c
++++ b/lib/wp/log.c
+@@ -8,6 +8,9 @@
+ 
+ #include "log.h"
+ #include "wp.h"
++#ifdef __GNU__
++#include <hurd.h>
++#endif
+ #include <pipewire/pipewire.h>
+ #include <spa/support/log.h>
+ 
+@@ -791,7 +794,12 @@ wp_log_fields_write_to_journal (WpLogFields *lf)
+   g_autofree gchar *full_message = NULL;
+   const gchar *message = lf->message ? lf->message : "";
+   g_autofree gchar *pid = g_strdup_printf("%d", getpid());
+-  g_autofree gchar *tid = g_strdup_printf("%d", gettid());
++  g_autofree gchar *tid =
++#ifdef __GNU__
++      g_strdup_printf("%d", (int) hurd_thread_self());  /* as PipeWire does there */
++#else
++      g_strdup_printf("%d", gettid());
++#endif
+ #ifdef HAS_SHORT_NAME
+   const gchar *syslog_identifier = program_invocation_short_name;
+ #else
+diff --git a/lib/wp/proc-utils.c b/lib/wp/proc-utils.c
+index 5f4197c..597598d 100644
+--- a/lib/wp/proc-utils.c
++++ b/lib/wp/proc-utils.c
+@@ -196,6 +196,11 @@ wp_proc_utils_get_proc_info (pid_t pid)
+     fclose (file);
+   }
+ 
++  /* On the GNU Hurd the first process is its own parent. Who walks up
++   * the parents until 0 must come to an end there, too. */
++  if (ret->parent == pid)
++    ret->parent = 0;
++
+   /* Get cgroup */
+   file = fdopenat (base_fd, "cgroup",
+       O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOCTTY, "r", 0);

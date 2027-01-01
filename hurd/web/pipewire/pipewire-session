@@ -1,0 +1,14 @@
+#!/bin/bash
+# start PipeWire and WirePlumber for this session, once; pipewire-session stop ends them. Both write to $XDG_RUNTIME_DIR/pipewire-session.log
+: "${XDG_RUNTIME_DIR:?not set: a folder only you can enter}"
+export LD_LIBRARY_PATH=/usr/local/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+pids=$XDG_RUNTIME_DIR/pipewire-session.pids log=$XDG_RUNTIME_DIR/pipewire-session.log
+running() { [ -s "$pids" ] && kill -0 $(cat "$pids") 2> /dev/null; }
+case ${1:-start} in
+start)  running && exit 0
+        setsid nohup /usr/local/bin/pipewire > "$log" 2>&1 < /dev/null & echo $! > "$pids"
+        for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/pipewire-0" ] && break; sleep .1; done
+        setsid nohup /usr/local/bin/wireplumber >> "$log" 2>&1 < /dev/null & echo $! >> "$pids"; sleep 2; running ;;
+stop)   [ ! -s "$pids" ] || kill $(tac "$pids") 2> /dev/null; rm -f "$pids" ;;
+*)      sed -n 2p "$0"; exit 2 ;;
+esac

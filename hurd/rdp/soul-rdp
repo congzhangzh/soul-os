@@ -13,10 +13,12 @@ start)  install -d -m 755 /run/user; install -d -m 700 -o "$user" -g "$(id -g "$
         alive desk || rm -f "$run/wayland-soul" "$run/wayland-soul.lock"
         alive desk || as bash -c 'setsid bash /opt/soul/soul desktop > "$HOME/.soul-desktop.log" 2>&1 < /dev/null & echo $! > "$XDG_RUNTIME_DIR/desk.pid"'
         for _ in $(seq 60); do answers && break; sleep 0.5; done; answers || { echo "Soul did not start: $home/.soul-desktop.log" >&2; exit 1; }
+        [ ! -x /usr/local/bin/pipewire-session ] || as /usr/local/bin/pipewire-session start || echo "no sound: $run/pipewire-session.log" >&2
         alive shadow || as PORT="$port" WAYLAND_DISPLAY=wayland-soul bash -c 'setsid bash -c "while [ -S \"\$XDG_RUNTIME_DIR/wayland-soul\" ]; do
             /opt/freerdp-host/bin/freerdp-shadow-cli /port:\$PORT /sec:tls -sec-nla /gfx-av1 /log-level:INFO; sleep 2; done" \
             > "$HOME/.soul-rdp.log" 2>&1 < /dev/null & echo $! > "$XDG_RUNTIME_DIR/shadow.pid"' ;;
-stop)   for p in shadow desk; do alive $p && kill -- -"$(cat "$run/$p.pid")" 2>/dev/null; rm -f "$run/$p.pid"; done ;;
+stop)   for p in shadow desk; do alive $p && kill -- -"$(cat "$run/$p.pid")" 2>/dev/null; rm -f "$run/$p.pid"; done
+        [ ! -x /usr/local/bin/pipewire-session ] || as /usr/local/bin/pipewire-session stop ;;
 state)  for p in desk shadow; do alive $p && echo "$p runs" || echo "$p does not run"; done ;;
 *)      sed -n '2s/^# //p' "$0"; exit 2 ;;
 esac

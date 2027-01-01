@@ -1,0 +1,309 @@
+diff --git a/meson.build b/meson.build
+index 49e7bad..a841661 100644
+--- a/meson.build
++++ b/meson.build
+@@ -122,6 +122,11 @@ add_project_arguments(cc.get_supported_arguments(cc_flags), language: 'c')
+ add_project_arguments(cc_native.get_supported_arguments(cc_flags),
+                       language: 'c', native: true)
+ 
++if host_machine.system() == 'gnu'
++  # the GNU Hurd has no limit, and so no name for it
++  add_project_arguments('-DPATH_MAX=4096', language: 'c')
++endif
++
+ have_cpp = add_languages('cpp', native: false, required : false)
+ 
+ if have_cpp
+@@ -487,8 +492,8 @@ else
+   endif
+ endif
+ 
+-# On FreeBSD and MidnightBSD, epoll-shim library is required for eventfd() and timerfd()
+-epoll_shim_dep = (host_machine.system() == 'freebsd' or host_machine.system() == 'midnightbsd'
++# On FreeBSD, MidnightBSD and the GNU Hurd, epoll-shim library is required for eventfd() and timerfd()
++epoll_shim_dep = (host_machine.system() in ['freebsd', 'midnightbsd', 'gnu']
+     ? dependency('epoll-shim', required: true)
+     : dependency('', required: false))
+ 
+diff --git a/spa/include/spa/utils/defs.h b/spa/include/spa/utils/defs.h
+index 371b1e6..881c60b 100644
+--- a/spa/include/spa/utils/defs.h
++++ b/spa/include/spa/utils/defs.h
+@@ -11,6 +11,7 @@
+ #include <string.h>
+ #include <stddef.h>
+ #include <stdio.h>
++#include <errno.h>
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -28,6 +29,11 @@ extern "C" {
+ #  define SPA_ALIGNOF _Alignof
+ # endif
+ #endif
++/* not every system has it */
++#ifndef ECHRNG
++#define ECHRNG EINVAL
++#endif
++
+ #ifndef SPA_STATIC_ASSERT_IMPL
+ #define SPA_STATIC_ASSERT_IMPL(expr, ...) \
+ 	((void)sizeof(struct { int spa_static_assertion_failed : 2 * !!(expr) - 1; }))
+diff --git a/spa/plugins/support/loop.c b/spa/plugins/support/loop.c
+index e5e4984..51c9f4c 100644
+--- a/spa/plugins/support/loop.c
++++ b/spa/plugins/support/loop.c
+@@ -11,6 +11,10 @@
+ #include <pthread.h>
+ #include <stdatomic.h>
+ 
++#ifdef __GNU__
++#include <sys/epoll.h>
++#endif
++
+ #include <spa/support/loop.h>
+ #include <spa/support/system.h>
+ #include <spa/support/log.h>
+@@ -578,6 +582,10 @@ static int loop_locked(void *object, spa_invoke_func_t func, uint32_t seq,
+ static int loop_get_fd(void *object)
+ {
+ 	struct impl *impl = object;
++#ifdef __GNU__
++	/* whoever asks polls it in a loop of their own: this epoll is a library's, and has to be told */
++	epoll_show_outside(impl->poll_fd);
++#endif
+ 	return impl->poll_fd;
+ }
+ 
+@@ -1383,9 +1391,13 @@ impl_init(const struct spa_handle_factory *factory,
+ 
+ 	CHECK(pthread_mutexattr_init(&attr), error_exit);
+ 	CHECK(pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE), error_exit_free_attr);
+-	if (impl->prio_inherit)
+-		CHECK(pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT),
+-					error_exit_free_attr)
++	if (impl->prio_inherit) {
++		/* not every system has it: then the lock is a plain one */
++		if ((res = pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT)) == ENOTSUP)
++			spa_log_info(impl->log, "%p: no priority inheritance here", impl);
++		else
++			CHECK(res, error_exit_free_attr);
++	}
+ 	CHECK(pthread_mutex_init(&impl->lock, &attr), error_exit_free_attr);
+ 	pthread_mutexattr_destroy(&attr);
+ 
+diff --git a/spa/plugins/support/system.c b/spa/plugins/support/system.c
+index 767e0b4..cd4e15d 100644
+--- a/spa/plugins/support/system.c
++++ b/spa/plugins/support/system.c
+@@ -14,6 +14,11 @@
+ #include <sys/eventfd.h>
+ #include <sys/signalfd.h>
+ 
++/* an epoll-shim without it: each read gives one write's number, and the loop writes 1 */
++#ifndef EFD_SEMAPHORE
++#  define EFD_SEMAPHORE 0
++#endif
++
+ #include <spa/support/log.h>
+ #include <spa/support/system.h>
+ #include <spa/support/plugin.h>
+diff --git a/spa/tests/benchmark-aec.c b/spa/tests/benchmark-aec.c
+index 3ac0fc6..b095d62 100644
+--- a/spa/tests/benchmark-aec.c
++++ b/spa/tests/benchmark-aec.c
+@@ -6,7 +6,7 @@
+ 
+ #include <dlfcn.h>
+ #include <fcntl.h>
+-#include <linux/limits.h>
++#include <limits.h>
+ #include <stdlib.h>
+ #include <stdint.h>
+ #include <stdio.h>
+diff --git a/src/examples/meson.build b/src/examples/meson.build
+index ad40f00..8771996 100644
+--- a/src/examples/meson.build
++++ b/src/examples/meson.build
+@@ -36,6 +36,7 @@ if not get_option('examples').allowed()
+ endif
+ 
+ examples_extra_deps = {
++  'video-src-sync': [epoll_shim_dep],
+   'video-src-fixate': [drm_dep],
+   'video-play': [sdl_dep],
+   'video-play-reneg': [sdl_dep],
+diff --git a/src/modules/module-protocol-native.c b/src/modules/module-protocol-native.c
+index d7e565d..1e4ca3d 100644
+--- a/src/modules/module-protocol-native.c
++++ b/src/modules/module-protocol-native.c
+@@ -777,7 +777,8 @@ static int lock_socket(struct server *s)
+ 
+ 	snprintf(s->lock_addr, sizeof(s->lock_addr), "%s%s", s->addr.sun_path, LOCK_SUFFIX);
+ 
+-	s->fd_lock = open(s->lock_addr, O_CREAT | O_CLOEXEC,
++	/* some systems lock only what is open for writing */
++	s->fd_lock = open(s->lock_addr, O_RDWR | O_CREAT | O_CLOEXEC,
+ 			  (S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP));
+ 
+ 	if (s->fd_lock < 0) {
+diff --git a/src/modules/module-rtp-sap.c b/src/modules/module-rtp-sap.c
+index ae38a71..6206f51 100644
+--- a/src/modules/module-rtp-sap.c
++++ b/src/modules/module-rtp-sap.c
+@@ -411,11 +411,13 @@ static int make_unix_ptp_mgmt_socket(const char *path) {
+ 		return -1;
+ 	}
+ 
++#ifdef SO_PASSCRED
+ 	int val = 1;
+ 	if (setsockopt(fd, SOL_SOCKET, SO_PASSCRED, &val, sizeof(val)) < 0) {
+ 		pw_log_warn("Failed to bind PTP management socket");
+ 		return -1;
+ 	}
++#endif
+ 
+ 	spa_zero(addr);
+ 	addr.sun_family = AF_UNIX;
+diff --git a/src/pipewire/context.c b/src/pipewire/context.c
+index 82ce4c0..4afcc25 100644
+--- a/src/pipewire/context.c
++++ b/src/pipewire/context.c
+@@ -351,16 +351,28 @@ static int adjust_rlimits(const struct spa_dict *dict)
+ 		[RLIMIT_CPU]        = "cpu",
+ 		[RLIMIT_DATA]       = "data",
+ 		[RLIMIT_FSIZE]      = "fsize",
++#ifdef RLIMIT_LOCKS
+ 		[RLIMIT_LOCKS]      = "locks",
++#endif
+ 		[RLIMIT_MEMLOCK]    = "memlock",
++#ifdef RLIMIT_MSGQUEUE
+ 		[RLIMIT_MSGQUEUE]   = "msgqueue",
++#endif
++#ifdef RLIMIT_NICE
+ 		[RLIMIT_NICE]       = "nice",
++#endif
+ 		[RLIMIT_NOFILE]     = "nofile",
+ 		[RLIMIT_NPROC]      = "nproc",
+ 		[RLIMIT_RSS]        = "rss",
++#ifdef RLIMIT_RTPRIO
+ 		[RLIMIT_RTPRIO]     = "rtprio",
++#endif
++#ifdef RLIMIT_RTTIME
+ 		[RLIMIT_RTTIME]     = "rttime",
++#endif
++#ifdef RLIMIT_SIGPENDING
+ 		[RLIMIT_SIGPENDING] = "sigpending",
++#endif
+ 		[RLIMIT_STACK]      = "stack",
+ 	};
+ 	int res;
+@@ -370,7 +382,7 @@ static int adjust_rlimits(const struct spa_dict *dict)
+ 		for (size_t i = 0; i < SPA_N_ELEMENTS(rlimit_table); i++) {
+ 			const char *name = rlimit_table[i];
+ 			int64_t val;
+-			if (!spa_streq(it->key+7, name))
++			if (name == NULL || !spa_streq(it->key+7, name))
+ 				continue;
+ 			if (!spa_atoi64(it->value, &val, 0)) {
+ 				pw_log_warn("invalid number %s", it->value);
+diff --git a/src/pipewire/impl-node.c b/src/pipewire/impl-node.c
+index 577dfa5..424bf4a 100644
+--- a/src/pipewire/impl-node.c
++++ b/src/pipewire/impl-node.c
+@@ -345,6 +345,10 @@ static void node_activate(struct pw_impl_node *this)
+ 	pw_context_thaw_recalc_graph(this->context, "node activate");
+ }
+ 
++/* What start_node() says of a driver. Not a positive error number: on the GNU Hurd those have
++ * SPA_ASYNC_BIT set, and EBUSY would be a result that is still to come. */
++#define START_WAITS 1
++
+ static int start_node(struct pw_impl_node *this)
+ {
+ 	struct impl *impl = SPA_CONTAINER_OF(this, struct impl, this);
+@@ -369,7 +373,7 @@ static int start_node(struct pw_impl_node *this)
+ 		/* driver nodes will wait until all other nodes are started before
+ 		 * they are started */
+ 		spa_clear_ptr(impl->pending_request_process, free);
+-		res = EBUSY;
++		res = START_WAITS;
+ 	}
+ 
+ 	if (res < 0)
+@@ -2829,7 +2833,7 @@ int pw_impl_node_set_state(struct pw_impl_node *node, enum pw_node_state state)
+ 			pw_work_queue_cancel(impl->work, node, impl->pending_id);
+ 			node->info.state = impl->pending_state;
+ 		}
+-		/* driver nodes return EBUSY to add a -EBUSY to the work queue. This
++		/* driver nodes return START_WAITS to add a -EBUSY to the work queue. This
+ 		 * will wait until all previous items in the work queue are
+ 		 * completed */
+ 		impl->pending_state = state;
+@@ -2841,7 +2845,7 @@ int pw_impl_node_set_state(struct pw_impl_node *node, enum pw_node_state state)
+ 			on_state_complete(node, SPA_INT_TO_PTR(state), -EBUSY, 0);
+ 		} else {
+ 			impl->pending_id = pw_work_queue_add(impl->work,
+-					node, res == EBUSY ? -EBUSY : res,
++					node, res == START_WAITS ? -EBUSY : res,
+ 					on_state_complete, SPA_INT_TO_PTR(state));
+ 		}
+ 	}
+diff --git a/src/pipewire/pipewire.c b/src/pipewire/pipewire.c
+index 89d0518..af84164 100644
+--- a/src/pipewire/pipewire.c
++++ b/src/pipewire/pipewire.c
+@@ -310,7 +310,11 @@ struct spa_handle *pw_load_spa_handle(const char *lib,
+ error:
+ 	pw_log_error("load lib: pw_init() was not called");
+ 	pthread_mutex_unlock(&support_lock);
++#ifdef EBADFD
+ 	errno = EBADFD;
++#else
++	errno = EBADF;
++#endif
+ 	return NULL;
+ }
+ 
+diff --git a/src/pipewire/thread.c b/src/pipewire/thread.c
+index 3af0b4a..3dbfbee 100644
+--- a/src/pipewire/thread.c
++++ b/src/pipewire/thread.c
+@@ -76,6 +76,11 @@ int pthread_setname_np(pthread_t thread, const char *name)
+ #endif
+ #if defined(__GNU__)
+ int pthread_setname_np(pthread_t thread, const char *name) { return 0; }
++/* a thread runs where the kernel puts it */
++static int pthread_setaffinity_np(pthread_t thread, size_t size, const cpu_set_t *set) { return ENOTSUP; }
++#endif
++#ifndef SCHED_RESET_ON_FORK
++#define SCHED_RESET_ON_FORK 0
+ #endif
+ 
+ static int thread_setaffinity(pthread_t thread, const char *affinity)
+diff --git a/test/test-spa-json.c b/test/test-spa-json.c
+index 0c3c46f..964d432 100644
+--- a/test/test-spa-json.c
++++ b/test/test-spa-json.c
+@@ -5,6 +5,8 @@
+ #include <locale.h>
+ #include <stdio.h>
+ 
++#include <errno.h>
++
+ #include "pwtest.h"
+ 
+ #include <spa/utils/defs.h>
+@@ -1085,9 +1087,9 @@ PWTEST(json_object_find)
+ 		" } ";
+ 	char value[128];
+ 
+-	pwtest_int_eq(spa_json_str_object_find(json, strlen(json), "unknown-key", value, 128), -2);
+-	pwtest_int_eq(spa_json_str_object_find("{", 1, "key", value, 128), -2);
+-	pwtest_int_eq(spa_json_str_object_find("this is no json", 15, "key", value, 128), -22);
++	pwtest_int_eq(spa_json_str_object_find(json, strlen(json), "unknown-key", value, 128), -ENOENT);
++	pwtest_int_eq(spa_json_str_object_find("{", 1, "key", value, 128), -ENOENT);
++	pwtest_int_eq(spa_json_str_object_find("this is no json", 15, "key", value, 128), -EINVAL);
+ 	pwtest_int_eq(spa_json_str_object_find(json, strlen(json), "foo", value, 128), 1);
+ 	pwtest_str_eq(value, "bar");
+ 	pwtest_int_eq(spa_json_str_object_find(json, strlen(json), "int-key", value, 128), 1);

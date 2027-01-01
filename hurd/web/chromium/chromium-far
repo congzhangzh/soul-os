@@ -1,0 +1,4 @@
+#!/bin/bash
+# Chromium for a screen that is far away: drawn by the processor, no graphics memory to hand over, fewer moving pictures
+exec dbus-run-session -- chromium --ozone-platform=wayland --disable-gpu --disable-smooth-scrolling --wm-window-animations-disabled \
+    --force-prefers-reduced-motion --no-first-run --no-default-browser-check --password-store=basic --disable-dev-shm-usage "$@"

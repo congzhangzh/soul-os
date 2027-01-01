@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""A small web browser: GTK 4 and WebKitGTK 6.0 in a native Wayland window.
+
+soul-web [ADDRESS...]    each address in a tab of its own
+Keys: Ctrl+T new tab, Ctrl+W close it, Ctrl+Tab the next, Ctrl+L the address, Ctrl+R again, Alt+Left and Alt+Right back and forward,
+Ctrl+plus, Ctrl+minus and Ctrl+0 the size, Ctrl+F find, Escape stop.
+"""
+import os
+import sys
+import urllib.parse
+
+# Neither a graphics card nor a compositor for the page: WebKit draws in memory and hands GTK a picture.
+# WebKit reads these when it starts, so they come before the import. What the user set wins.
+for name, value in {"WEBKIT_DISABLE_COMPOSITING_MODE": "1", "WEBKIT_DISABLE_DMABUF_RENDERER": "1", "GSK_RENDERER": "cairo",
+                    "GDK_BACKEND": "wayland", "LIBGL_ALWAYS_SOFTWARE": "1"}.items():
+    os.environ.setdefault(name, value)
+# A GTK without X11 lacks seven functions this WebKit wants to find (gdk-no-x11.c). Only a new start of the program loads them.
+STUBS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/libgdk-no-x11.so")
+if os.path.exists(STUBS) and STUBS not in os.environ.get("LD_PRELOAD", ""):
+    os.environ["LD_PRELOAD"] = f"{STUBS} {os.environ.get('LD_PRELOAD', '')}".strip()
+    os.execv(sys.executable, [sys.executable, *sys.argv])
+
+import gi
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk", "4.0")
+gi.require_version("WebKit", "6.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango, WebKit
+
+APP, HOME = "org.soulos.Web", os.environ.get("SOUL_WEB_HOME", "about:blank")
+SEARCH = "https://duckduckgo.com/?q="
+
+
+def address(text):
+    """What was typed, as an address: one it is already, a host's name, or words to search for."""
+    text = text.strip()
+    scheme = urllib.parse.urlsplit(text).scheme
+    if scheme in ("http", "https", "file", "about", "data"):
+        return text
+    if text.startswith("/") and os.path.exists(text):
+        return GLib.filename_to_uri(text, None)
+    host = text.split("/")[0].split(":")[0]
+    if " " not in text and ("." in host.strip(".") or host == "localhost"):
+        return ("http://" if host in ("localhost", "127.0.0.1") else "https://") + text
+    return SEARCH + urllib.parse.quote_plus(text)
+
+
+class Browser(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=APP, flags=Gio.ApplicationFlags.HANDLES_OPEN)
+        self.window = None
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        data, cache = (os.path.join(f(), "soul-web") for f in (GLib.get_user_data_dir, GLib.get_user_cache_dir))
+        for folder in (data, cache):
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+        self.session = WebKit.NetworkSession.new(data, cache)
+        self.session.get_cookie_manager().set_persistent_storage(os.path.join(data, "cookies.sqlite"),
+                                                                 WebKit.CookiePersistentStorage.SQLITE)
+        self.session.connect("download-started", self.download)
+        # no graphics card: say so, rather than let a page wait for a 3D picture that never comes
+        self.settings = WebKit.Settings(enable_webgl=False, enable_developer_extras=True, enable_smooth_scrolling=False,
+                                        hardware_acceleration_policy=WebKit.HardwareAccelerationPolicy.NEVER)
+        for name, keys, do in (
+                ("new", ["<Ctrl>t"], lambda: self.tab(HOME)), ("close", ["<Ctrl>w"], self.close),
+                ("address", ["<Ctrl>l"], lambda: self.entry.grab_focus()), ("reload", ["<Ctrl>r", "F5"], lambda: self.view.reload()),
+                ("back", ["<Alt>Left"], lambda: self.view.go_back()), ("forward", ["<Alt>Right"], lambda: self.view.go_forward()),
+                ("next", ["<Ctrl>Tab", "<Ctrl>Page_Down"], lambda: self.turn(1)),
+                ("previous", ["<Ctrl><Shift>Tab", "<Ctrl>Page_Up"], lambda: self.turn(-1)),
+                ("larger", ["<Ctrl>plus", "<Ctrl>equal"], lambda: self.zoom(1.1)), ("smaller", ["<Ctrl>minus"], lambda: self.zoom(1 / 1.1)),
+                ("normal", ["<Ctrl>0"], lambda: self.zoom(0)), ("find", ["<Ctrl>f"], self.find)):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", lambda *_, do=do: do())
+            self.add_action(action)
+            self.set_accels_for_action("app." + name, keys)
+
+    def build(self):
+        def button(icon, tip, action):
+            return Gtk.Button(icon_name=icon, tooltip_text=tip, action_name="app." + action, has_frame=False)
+        self.entry = Gtk.Entry(hexpand=True, placeholder_text="Address, or words to search for", input_purpose=Gtk.InputPurpose.URL)
+        self.entry.connect("activate", self.go)
+        self.again = button("view-refresh-symbolic", "Load again", "reload")
+        bar = Gtk.Box(spacing=4, margin_top=4, margin_bottom=4, margin_start=4, margin_end=4)
+        for part in (button("go-previous-symbolic", "Back", "back"), button("go-next-symbolic", "Forward", "forward"), self.again,
+                     self.entry, button("tab-new-symbolic", "New tab", "new")):
+            bar.append(part)
+        self.seek = Gtk.SearchEntry(placeholder_text="Find on this page")
+        self.seek.connect("search-changed", lambda e: self.view.get_find_controller().search(
+            e.get_text(), WebKit.FindOptions.CASE_INSENSITIVE | WebKit.FindOptions.WRAP_AROUND, 1000))
+        self.seek.connect("activate", lambda _: self.view.get_find_controller().search_next())
+        self.seekbar = Gtk.SearchBar(child=self.seek)
+        self.seekbar.connect_entry(self.seek)
+        self.seekbar.connect("notify::search-mode-enabled",
+                             lambda b, _: b.get_search_mode() or (self.view.get_find_controller().search_finish(), self.view.grab_focus()))
+        self.book = Gtk.Notebook(scrollable=True, vexpand=True, show_border=False, show_tabs=False)
+        self.book.connect("switch-page", lambda _, page, __: self.show(page))
+        self.book.connect("page-added", lambda b, *_: b.set_show_tabs(b.get_n_pages() > 1))
+        self.book.connect("page-removed", lambda b, *_: b.set_show_tabs(b.get_n_pages() > 1))
+        self.line = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE, margin_start=6, visible=False)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        for part in (bar, self.seekbar, self.book, self.line):
+            box.append(part)
+        self.window = Gtk.ApplicationWindow(application=self, title="Web", default_width=1000, default_height=640, child=box)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", lambda _, key, *__: key == Gdk.KEY_Escape and self.view.is_loading() and (self.view.stop_loading(), True)[1])
+        self.window.add_controller(keys)
+        self.window.present()
+
+    @property
+    def view(self):
+        return self.book.get_nth_page(self.book.get_current_page())
+
+    def tab(self, uri=None, related=None):
+        if not self.window:
+            self.build()
+        view = WebKit.WebView(related_view=related, settings=self.settings) if related else \
+            WebKit.WebView(network_session=self.session, settings=self.settings)
+        label, close = Gtk.Label(label="New tab", ellipsize=Pango.EllipsizeMode.END, width_chars=14, max_width_chars=24), \
+            Gtk.Button(icon_name="window-close-symbolic", has_frame=False, tooltip_text="Close")
+        close.connect("clicked", lambda _: self.close(view))
+        head = Gtk.Box(spacing=4)
+        head.append(label)
+        head.append(close)
+        view.connect("notify::title", lambda *_: (label.set_label(view.get_title() or "New tab"), self.show(view)))
+        for name in ("uri", "is-loading", "estimated-load-progress"):
+            view.connect("notify::" + name, lambda *_: self.show(view))
+        view.connect("create", lambda _, __: self.tab(related=view))
+        view.connect("close", self.close)
+        view.connect("decide-policy", self.policy)
+        view.connect("mouse-target-changed", lambda _, hit, __: self.say(hit.get_link_uri() if hit.context_is_link() else ""))
+        view.connect("web-process-terminated", self.ended)
+        self.book.set_current_page(self.book.append_page(view, head))
+        self.book.set_tab_reorderable(view, True)
+        if uri:
+            view.load_uri(uri)
+            self.entry.grab_focus() if uri == "about:blank" else view.grab_focus()
+        return view
+
+    def show(self, view):
+        """The window says what its tab on top says."""
+        if view != self.view and self.book.page_num(view) != self.book.get_current_page():
+            return
+        uri, busy = view.get_uri() or "", view.is_loading()
+        if not self.entry.has_focus() or not busy:
+            self.entry.set_text("" if uri == "about:blank" else uri)
+        self.entry.set_progress_fraction(view.get_estimated_load_progress() if busy else 0)
+        self.window.set_title(view.get_title() or "Web")
+        self.lookup_action("back").set_enabled(view.can_go_back())
+        self.lookup_action("forward").set_enabled(view.can_go_forward())
+
+    def go(self, entry):
+        uri = address(entry.get_text())
+        self.view.grab_focus()
+        self.view.load_uri(uri)
+
+    def turn(self, by):
+        self.book.set_current_page((self.book.get_current_page() + by) % self.book.get_n_pages())
+
+    def zoom(self, by):
+        self.view.set_zoom_level(self.view.get_zoom_level() * by if by else 1)
+
+    def find(self):
+        self.seekbar.set_search_mode(True)
+        self.seek.grab_focus()
+
+    def close(self, view=None):
+        view = view or self.view
+        if self.book.get_n_pages() == 1:
+            return self.window.close()
+        self.book.remove_page(self.book.page_num(view))
+        view.try_close()
+
+    def say(self, text):
+        self.line.set_label(text or "")
+        self.line.set_visible(bool(text))
+
+    def policy(self, view, decision, kind):
+        if kind == WebKit.PolicyDecisionType.NEW_WINDOW_ACTION:
+            self.tab(decision.get_navigation_action().get_request().get_uri())
+            decision.ignore()
+            return True
+        if kind == WebKit.PolicyDecisionType.NAVIGATION_ACTION and decision.get_navigation_action().get_mouse_button() == 2:
+            self.tab(decision.get_navigation_action().get_request().get_uri())
+            decision.ignore()
+            return True
+        if kind == WebKit.PolicyDecisionType.RESPONSE and not decision.is_mime_type_supported():
+            decision.download()
+            return True
+        return False
+
+    def download(self, _, download):
+        def where(d, name):
+            folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or os.path.join(GLib.get_home_dir(), "Downloads")
+            os.makedirs(folder, exist_ok=True)
+            base, n = os.path.join(folder, os.path.basename(name) or "download"), 0
+            root, dot = os.path.splitext(base)
+            while os.path.exists(base):
+                n += 1
+                base = f"{root}-{n}{dot}"
+            d.set_destination(base)
+            return True
+        download.connect("decide-destination", where)
+        download.connect("finished", lambda d: self.say(f"Saved: {d.get_destination()}"))
+        download.connect("failed", lambda _, error: self.say(f"Not saved: {error.message}"))
+
+    def ended(self, view, why):
+        print(f"soul-web: the page's process ended: {why.value_nick}", file=sys.stderr, flush=True)
+        view.load_alternate_html("<h3>This page ended unexpectedly.</h3><p>Load it again with Ctrl+R.</p>", view.get_uri() or "about:blank", None)
+
+    def do_activate(self):
+        self.tab(HOME)
+
+    def do_open(self, files, *_):
+        for file in files:
+            self.tab(address(file.get_uri()))
+
+
+if __name__ == "__main__":
+    GLib.set_prgname(APP)           # the name a desktop knows the window by
+    GLib.set_application_name("Web")
+    if set(sys.argv[1:]) & {"-h", "--help"}:
+        sys.exit(print(__doc__))
+    # Gio would take "example.org" for a file's name
+    sys.exit(Browser().run([sys.argv[0], *map(address, sys.argv[1:])]))

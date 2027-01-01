@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Chromium (from Linux)
+GenericName=Web Browser
+Comment=Runs on a Linux machine, its window is here
+Exec=far-chromium %U
+Icon=chromium
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=chromium

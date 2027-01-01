@@ -1,0 +1,19 @@
+diff --git a/waypipe-c/platform.c b/waypipe-c/platform.c
+index 845e45f..9d549da 100644
+--- a/waypipe-c/platform.c
++++ b/waypipe-c/platform.c
+@@ -86,7 +86,13 @@ int get_hardware_thread_count(void)
+ 	return (int)sysconf(_SC_NPROCESSORS_ONLN);
+ }
+ 
+-int get_iov_max(void) { return (int)sysconf(_SC_IOV_MAX); }
++int get_iov_max(void)
++{
++	/* -1 means that there is no limit, as on the GNU Hurd: then take a
++	 * number that is large enough, since it is used as a count */
++	long n = sysconf(_SC_IOV_MAX);
++	return n > 0 && n < 1024 ? (int)n : 1024;
++}
+ 
+ #ifdef HAVE_NEON
+ bool neon_available(void)
