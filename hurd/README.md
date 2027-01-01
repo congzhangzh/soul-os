@@ -47,6 +47,13 @@ The whole of it runs on the machine's own screen: the dock, the menu bar, the cl
 
 Not there: X11 programs, sound, and what Soul asks Linux's /proc for (the inspector's numbers, who uses a camera). Not tried: the lock.
 
+## The machine's screen over RDP
+
+`door/run.sh ADDRESS` starts a container on the computer that runs QEMU (`-vnc 127.0.0.1:26`): the server of our
+[RDP kit](https://github.com/congzhangzh/rdp-release-kit) shows that screen on port 23388 of the addresses you name. The user is `soul`, with the
+password of [`rdp/`](../rdp/README.md), whose image it builds on. Nothing is forwarded into the machine itself: the server runs on Linux beside it, not on
+the Hurd. The picture keeps the machine's size (1280x800, `SIZE` in the container's environment), and there is no sound.
+
 ## What is shown, and the limits
 
 Shown on Debian GNU/Hurd amd64 (2027-01-01): all 148 cases of Wayland 1.26.0's tests end as on Linux, three times in a row.
