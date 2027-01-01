@@ -1,0 +1,468 @@
+Soul OS
+
+A Modern Desktop Operating System Powered by GNU Hurd
+
+Architecture Vision, Technical Strategy, and Development Roadmap
+
+⸻
+
+1. Vision
+
+Soul OS is a modern desktop operating system built on GNU Hurd, designed to leverage the mature Linux desktop and open-source software ecosystem as extensively as possible.
+
+The project follows a top-down development strategy:
+
+* Linux is the incubation platform. It provides a practical environment for developing, testing, and validating Soul.
+* GNU Mach and GNU Hurd are the final foundation. They provide the microkernel architecture and operating-system infrastructure.
+* Soul provides the desktop experience. Its primary responsibilities are the desktop shell, window management, compositor, and overall user experience.
+* The existing open-source ecosystem provides system capabilities. Rather than reinventing desktop infrastructure, Soul aims to reuse established technologies such as Wayland, PipeWire, D-Bus, XDG Desktop Portal, Mesa, and Chromium.
+
+Soul is not another Linux distribution, nor an attempt to create an entirely new desktop software ecosystem.
+
+The goal is to demonstrate that GNU Hurd can support a modern desktop environment by reusing the technologies and software infrastructure already developed by the Linux community.
+
+Incubate on Linux. Build on GNU Hurd. Reuse the open-source ecosystem.
+
+2. Architectural Principles
+
+The project is guided by the following principles:
+
+1. GNU Hurd is the final target. Linux is a development and incubation platform, not an alternative final architecture.
+2. Reuse before reinventing. Prefer existing open-source implementations, standards, protocols, and libraries.
+3. Develop only what is missing. Focus engineering effort on Soul’s desktop experience and the platform integration required by GNU Hurd.
+4. Preserve upstream compatibility. Avoid unnecessary forks and contribute portable improvements upstream whenever possible.
+5. Separate desktop functionality from kernel implementation. Keep the desktop architecture independent of Linux-specific kernel interfaces.
+6. Prioritize functionality before acceleration. Establish a working software-rendered desktop before tackling advanced GPU integration.
+7. Maintain a realistic migration path. Every component developed during Linux incubation should have a clear path toward native GNU Hurd execution.
+
+3. System Architecture
+
+The proposed architecture consists of five layers.
+
++------------------------------------------------------+
+|                    Soul Desktop                      |
+|                                                      |
+|   Desktop Shell | Window Manager | Compositor        |
+|   Launcher      | Desktop Experience                 |
++------------------------------------------------------+
+|              Existing Desktop Ecosystem              |
+|                                                      |
+|   Wayland              | XDG Desktop Portal          |
+|   PipeWire             | D-Bus                       |
+|   libinput             | Mesa / EGL                  |
+|   FFmpeg / GStreamer   | Chromium / Ozone            |
++------------------------------------------------------+
+|              Hurd Platform Integration               |
+|                                                      |
+|   POSIX / pthread compatibility                      |
+|   Device access and driver adaptation                |
+|   Shared memory and synchronization                  |
+|   Graphics / Audio / Input integration               |
+|   Session and service integration                    |
++------------------------------------------------------+
+|                     GNU Hurd                         |
+|                                                      |
+|   Hurd Servers | Translators | POSIX Environment     |
++------------------------------------------------------+
+|                     GNU Mach                         |
+|                                                      |
+|   IPC | VM | Tasks | Threads | Interrupts            |
++------------------------------------------------------+
+|                      Hardware                        |
++------------------------------------------------------+
+
+The architecture deliberately avoids introducing a second, proprietary system-services framework.
+
+Soul will use existing desktop standards and services wherever possible, while the Hurd Platform Integration layer addresses the differences between GNU Hurd and Linux.
+
+4. Soul Desktop
+
+Soul is responsible for the user-facing desktop environment.
+
+Its scope includes:
+
+* Desktop Shell.
+* Window Manager.
+* Wayland Compositor.
+* Application Launcher.
+* Window and workspace management.
+* Desktop interaction and visual experience.
+* Integration with established desktop standards.
+
+Soul should not introduce an independent application framework or duplicate existing system services.
+
+Applications should use established interfaces and libraries rather than requiring a proprietary Soul application API.
+
+The desktop should remain compatible with the broader Linux desktop application ecosystem.
+
+5. Reusing the Linux Desktop Ecosystem
+
+The Linux desktop ecosystem already provides most of the components needed by a modern desktop operating system.
+
+Soul will reuse these technologies rather than develop replacements.
+
+Technology    Responsibility    Integration Strategy
+Wayland    Display protocol    Reuse protocols and implementations
+XDG Desktop Portal    Desktop integration APIs    Reuse interfaces and portal backends
+PipeWire    Audio and video graph    Reuse core and adapt device integration
+D-Bus    Inter-process service communication    Reuse
+libinput    Input device processing    Reuse and adapt device access
+Mesa    Graphics infrastructure    Reuse and adapt platform interfaces
+EGL    Graphics interface    Reuse
+FFmpeg    Media processing    Reuse
+GStreamer    Multimedia framework    Reuse
+Chromium    Web platform    Reuse
+Ozone    Chromium platform abstraction    Implement or adapt Hurd support
+
+5.1 Wayland
+
+Wayland should be the primary display protocol.
+
+Soul will implement the compositor and reuse established Wayland protocols and client libraries.
+
+The objective is to support existing Wayland applications without introducing a proprietary display protocol.
+
+The main challenge is providing the underlying display, input, buffer management, and synchronization facilities on GNU Hurd.
+
+5.2 XDG Desktop Portal
+
+XDG Desktop Portal provides standardized interfaces for desktop functionality such as:
+
+* File selection.
+* Screen capture.
+* Screen sharing.
+* Application launching.
+* Notifications.
+* Desktop-mediated permissions.
+
+Soul should reuse the existing portal architecture and implement or adapt the necessary backends.
+
+5.3 PipeWire
+
+PipeWire should be the primary audio and multimedia routing infrastructure.
+
+It provides a flexible graph-based architecture suitable for:
+
+* Audio playback.
+* Audio capture.
+* Video capture.
+* WebRTC integration.
+* Application audio routing.
+* Desktop screen-sharing workflows.
+
+The primary integration challenge is device access, shared memory, scheduling, and synchronization on GNU Hurd.
+
+5.4 Graphics: Mesa and EGL
+
+Mesa should provide the graphics infrastructure wherever its existing platform abstractions can be reused.
+
+The initial implementation should prioritize:
+
+* Software rendering.
+* EGL integration.
+* Wayland buffer interoperability.
+* Basic framebuffer output.
+
+Hardware acceleration can follow once the necessary device, memory-management, and driver interfaces are available.
+
+5.5 Chromium and Ozone
+
+Chromium is the preferred web platform.
+
+Its Ozone architecture provides a platform abstraction that can be adapted to support Soul’s Wayland environment on GNU Hurd.
+
+The initial target should be Chromium Content Shell rather than the complete browser product.
+
+This allows early validation of:
+
+* Browser process architecture.
+* Rendering.
+* JavaScript execution.
+* Wayland integration.
+* Shared memory.
+* GPU and software rendering.
+* Process isolation and sandboxing.
+
+The complete Chromium browser can follow once the platform foundation is sufficiently mature.
+
+6. GNU Hurd and GNU Mach
+
+GNU Hurd provides the operating-system environment, while GNU Mach provides the microkernel foundation.
+
+The project should reuse existing Hurd infrastructure instead of replacing it unnecessarily.
+
+Important integration areas include:
+
+* Process and thread management.
+* Mach IPC and message passing.
+* Virtual memory and shared memory.
+* POSIX and pthread compatibility.
+* Device access and driver integration.
+* File systems and storage.
+* Network services.
+* Hardware interrupts and DMA.
+
+6.1 Driver and Hardware Reuse
+
+Linux kernel drivers cannot simply be loaded into GNU Mach.
+
+Hardware support therefore requires a combination of:
+
+* Existing GNU Hurd drivers.
+* NetBSD Rump Kernel and RumpNET.
+* Driver adaptation and compatibility layers.
+* Reusable user-space drivers.
+* Hardware-independent software rendering.
+
+NetBSD Rump is particularly interesting because it provides a way to reuse parts of the NetBSD kernel infrastructure and drivers in user-space environments.
+
+The feasibility of individual drivers must be evaluated independently.
+
+6.2 Hardware Abstraction
+
+The platform integration layer should isolate the desktop ecosystem from Hurd-specific hardware interfaces.
+
+This is particularly important for:
+
+* Display devices.
+* Graphics memory.
+* Input devices.
+* Audio hardware.
+* Network interfaces.
+* Storage devices.
+
+The objective is to minimize changes to upstream desktop components.
+
+7. Development Strategy
+
+Development will proceed through four major phases.
+
+Phase I — Linux Container Incubation
+
+Develop and run Soul Desktop inside Linux containers.
+
+Linux Host
+|
++-- Docker / Podman
+    |
+    +-- Soul Development Environment
+        |
+        +-- Soul Desktop
+        +-- Wayland
+        +-- PipeWire
+        +-- D-Bus
+        +-- XDG Desktop Portal
+        +-- Mesa
+        +-- Chromium
+
+The container uses the host Linux kernel.
+
+It provides a reproducible development environment, build dependencies, and access to the existing Linux desktop infrastructure.
+
+Initial objectives:
+
+1. Establish the Soul repository and build system.
+2. Develop the compositor and desktop shell.
+3. Integrate existing desktop services.
+4. Validate Wayland application compatibility.
+5. Integrate Chromium through Ozone.
+6. Establish automated builds and CI.
+
+The container is an incubation environment, not the final Soul OS runtime.
+
+Phase II — GNU Hurd Integration
+
+Establish a native GNU Hurd environment in QEMU.
+
+Linux container development and GNU Hurd integration should proceed in parallel.
+
+Initial objectives:
+
+1. Boot GNU Hurd in QEMU.
+2. Validate the POSIX environment.
+3. Establish the Soul platform integration layer.
+4. Bring up basic display and input.
+5. Start the Soul compositor.
+6. Integrate D-Bus and essential desktop services.
+7. Run Chromium Content Shell with software rendering.
+
+The objective is to validate the actual target architecture as early as possible.
+
+Phase III — Desktop Ecosystem Integration
+
+Focus on the platform capabilities required by existing desktop components.
+
+Suggested priority:
+
+1. Display and Wayland.
+2. Input and libinput.
+3. D-Bus and session integration.
+4. XDG Desktop Portal.
+5. Audio and PipeWire.
+6. Mesa and graphics acceleration.
+7. Chromium and browser sandboxing.
+
+The order can evolve according to dependency discoveries and available Hurd infrastructure.
+
+Phase IV — Native Soul OS
+
+The final system should boot directly into GNU Mach and GNU Hurd and launch the Soul desktop session.
+
+Hardware
+   |
+GNU Mach
+   |
+GNU Hurd
+   |
+Hurd Platform Integration
+   |
+Existing Desktop Ecosystem
+   |
+Soul Desktop
+   |
+Applications and Chromium
+
+Linux is no longer required at runtime.
+
+The final system should provide:
+
+* Native boot.
+* Desktop session management.
+* Window composition.
+* Wayland application support.
+* Audio and video.
+* Networking and storage.
+* Chromium and web applications.
+* Application isolation and recovery.
+
+8. Development Infrastructure
+
+Three execution environments will be maintained.
+
+Environment    Primary Purpose
+Linux Containers    Development, compilation, unit tests, and desktop integration
+QEMU + GNU Hurd    Target operating-system integration and system testing
+Physical Hardware    Driver, GPU, audio, input, and performance validation
+
+8.1 Source Code Management
+
+The main Soul repository should contain:
+
+* Soul Desktop.
+* Platform integration code.
+* Build configurations.
+* Hurd-specific patches.
+* CI scripts.
+* Integration tests.
+* Version manifests.
+
+Large upstream projects such as Chromium, Mesa, and GNU Hurd should remain independently versioned.
+
+Use pinned revisions, separate checkouts, and patch queues rather than copying their entire source histories into the main repository.
+
+8.2 Continuous Integration
+
+The CI pipeline should:
+
+1. Build Soul in Linux containers.
+2. Run unit and integration tests.
+3. Build or update the GNU Hurd target environment.
+4. Boot GNU Hurd in QEMU.
+5. Start the Soul desktop session.
+6. Run automated desktop and browser tests.
+7. Publish build artifacts and test results.
+
+Release artifacts may include:
+
+* Development container images.
+* GNU Hurd QEMU images.
+* Bootable installation images.
+* Debug symbols.
+* Source manifests and patch sets.
+
+9. Project Scope and Responsibilities
+
+The division of responsibilities should remain explicit.
+
+Soul Develops
+
+* Desktop Shell.
+* Window Manager.
+* Wayland Compositor.
+* Application Launcher.
+* Desktop experience.
+* GNU Hurd platform integration.
+* Missing platform adapters.
+
+Soul Reuses
+
+* Wayland.
+* XDG Desktop Portal.
+* PipeWire.
+* D-Bus.
+* libinput.
+* Mesa.
+* EGL.
+* FFmpeg.
+* GStreamer.
+* Chromium and Ozone.
+
+GNU Hurd Provides
+
+* Operating-system foundation.
+* Microkernel IPC and virtual memory.
+* Process and thread infrastructure.
+* System services and translators.
+* Device and filesystem infrastructure.
+* POSIX environment.
+
+This boundary prevents unnecessary duplication and keeps the project focused.
+
+10. Initial Engineering Milestones
+
+Milestone    Deliverable
+M1    Soul Desktop running in a Linux container
+M2    Wayland compositor and XDG integration
+M3    D-Bus and desktop service integration
+M4    PipeWire and media integration
+M5    GNU Hurd bootable QEMU environment
+M6    Soul compositor running on GNU Hurd
+M7    Input and audio integration
+M8    Mesa integration and graphics acceleration
+M9    Chromium Content Shell running on Hurd
+M10    Native bootable Soul OS
+
+These milestones are architectural checkpoints rather than fixed delivery dates.
+
+11. Key Technical Risks
+
+The largest risks are not in the Soul desktop itself, but in bringing the existing desktop ecosystem to GNU Hurd.
+
+Area    Main Challenge
+Graphics    DRM, GPU drivers, DMA, buffer sharing
+Audio    Device access, real-time scheduling, shared memory
+Input    Device discovery and event delivery
+Chromium    Platform dependencies, sandboxing, process isolation
+PipeWire    OS-specific device and memory interfaces
+Desktop Session    Service lifecycle and session management
+Driver Reuse    Linux and BSD kernel interface differences
+
+The most important architectural risk is assuming that a portable userspace library automatically works on Hurd.
+
+Every major dependency should be evaluated for its operating-system assumptions, kernel interfaces, and required platform adaptations.
+
+12. Conclusion
+
+Soul OS aims to bring the modern desktop ecosystem to GNU Hurd.
+
+Instead of rebuilding existing desktop infrastructure, Soul will reuse the technologies and implementations developed by the Linux and broader open-source communities.
+
+Linux provides the practical environment for incubation and development.
+
+GNU Mach and GNU Hurd provide the final operating-system foundation.
+
+Soul provides the desktop experience.
+
+The project is deliberately focused: develop a modern desktop, integrate the existing ecosystem, and make GNU Hurd a viable foundation for a contemporary desktop operating system.
+
+Soul OS — A Modern Desktop, Rooted in GNU Hurd, Built on the Open-Source Ecosystem.

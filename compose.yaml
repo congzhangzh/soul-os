@@ -1,0 +1,15 @@
+# docker compose up -d --build   then   docker compose logs | grep Open
+services:
+  desktop:
+    image: soul-os:dev
+    build:
+      context: container
+      dockerfile: Containerfile
+      network: host
+    ports: ["127.0.0.1:${SOUL_OS_PORT:-6080}:6080"]     # this computer only
+    environment: ["SOUL_OS_PORT=${SOUL_OS_PORT:-6080}"]
+    shm_size: 1gb                                       # Chromium draws through shared memory
+    security_opt: ["seccomp=container/seccomp.json"]      # Docker's own list, and Chromium's sandbox may start
+    volumes: ["home:/home/soul"]
+volumes:
+  home:

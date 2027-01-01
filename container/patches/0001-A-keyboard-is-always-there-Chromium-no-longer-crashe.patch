@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cong Zhang <13283869+congzhangzh@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 04:47:58 -0500
+Subject: [PATCH] A keyboard is always there: Chromium no longer crashes when
+ none is connected
+
+Soul told programs that there is a keyboard, also before the first key and after the program that typed last was gone.
+A program that started then got no keymap, and Chromium crashed in libxkbcommon. Now the seat falls back to a plain
+keyboard of its own.
+---
+ core.c        | 8 ++++++++
+ test/smoke.sh | 7 +++++++
+ 2 files changed, 15 insertions(+)
+
+diff --git a/core.c b/core.c
+index eed42ed..f757b7a 100644
+--- a/core.c
++++ b/core.c
+@@ -117,6 +117,7 @@ static struct {
+ 	struct wlr_buffer *sign;         /* as Python drew it, while something records */
+ 	struct wlr_output_layout *layout;
+ 	struct wlr_seat *seat;
++	struct wlr_keyboard plain;       /* what the seat has while no other keyboard is there, see key_destroy */
+ 	struct wlr_cursor *cursor;
+ 	struct wlr_xcursor_manager *xcursor;
+ 	struct wlr_xwayland *xwayland;   /* NULL: no X11 programs here */
+@@ -1444,6 +1445,9 @@ static void key_destroy(struct wl_listener *li, void *data) {
+ 	wl_list_remove(&k->key.link);
+ 	wl_list_remove(&k->mods.link);
+ 	wl_list_remove(&k->destroy.link);
++	/* We tell programs that there is a keyboard, so there must be one: without its keymap Chromium crashes. */
++	struct wlr_keyboard *now = wlr_seat_get_keyboard(S.seat);
++	if (!now || now == k->kb) wlr_seat_set_keyboard(S.seat, &S.plain);
+ 	free(k);
+ }
+ static void add_keyboard(struct wlr_keyboard *kb, struct wl_client *from) {
+@@ -1779,6 +1783,10 @@ int soul_start(soul_cb cb, const char *process, const char *name) {
+ 	S.xcursor = wlr_xcursor_manager_create(NULL, 24);
+ 	S.seat = wlr_seat_create(S.display, "seat0");
+ 	wlr_seat_set_capabilities(S.seat, WL_SEAT_CAPABILITY_POINTER | WL_SEAT_CAPABILITY_KEYBOARD);
++	static const struct wlr_keyboard_impl plain = { .name = "soul-plain" };
++	wlr_keyboard_init(&S.plain, &plain, "soul-plain");
++	plain_keymap(&S.plain);
++	wlr_seat_set_keyboard(S.seat, &S.plain);
+ 
+ 	struct wlr_xdg_shell *shell = wlr_xdg_shell_create(S.display, 3);
+ 	struct wlr_layer_shell_v1 *layers = wlr_layer_shell_v1_create(S.display, 4);
+diff --git a/test/smoke.sh b/test/smoke.sh
+index cafd270..e488fa2 100755
+--- a/test/smoke.sh
++++ b/test/smoke.sh
+@@ -46,10 +46,17 @@ check "and back to automatic" sh -c 'soul gpu auto && [ ! -e ~/.config/soul/gpu
+ unset SOUL_SYS
+ soul headless > ~/soul.log 2>&1 &
+ check "Soul is up" within "windows | grep -q '^\['"
++# a program that starts while no keyboard is there gets a keymap all the same: Chromium crashes without one
++keymap() {
++    WAYLAND_DISPLAY=$(cat "$XDG_RUNTIME_DIR/soul/display") WAYLAND_DEBUG=1 timeout 5 foot -e sleep 1 > ~/keymap.log 2>&1
++    grep -q 'wl_keyboard.*\.enter(' ~/keymap.log && grep -q 'wl_keyboard.*\.keymap(' ~/keymap.log
++}
++check "a keymap before the first key" keymap
+ WAYLAND_DISPLAY=$(cat "$XDG_RUNTIME_DIR/soul/display") foot -e sh -c 'read line; echo "$line" > ~/typed; sleep 60' > ~/foot.log 2>&1 &
+ check "an app opens" within "windows | grep -q foot"
+ sleep 0.5; soul key 'hello soul'; soul key -k Return
+ check "typing reaches the app" within "grep -qx 'hello soul' ~/typed"
++check "and a keymap after the keyboard that typed is gone" keymap
+ check "dock, circle and messages run" within "[ \$(pgrep -fc '(dock|circle|messages)\.py') = 3 ]"
+ soul ask '{"do":"terminal"}' > /dev/null
+ check "Soul opens the terminal that is there" within "[ \$(windows | grep -o foot | wc -l) -ge 2 ]"

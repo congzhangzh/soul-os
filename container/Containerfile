@@ -1,0 +1,40 @@
+# Soul OS, phase I: Soul Desktop on Debian, in a container, seen in a browser. It uses the host's Linux kernel.
+# Soul's core, built again from the release's source with our patches: until a release of Soul has them. The libraries take
+# minutes, once.
+FROM quay.io/pypa/manylinux_2_34_x86_64 AS core
+ARG SOUL_COMMIT=5f236e3bb687bad98de67c7314c663bd3403d42a
+COPY patches /patches
+RUN git clone -q https://github.com/congzhangzh/soul-desktop /soul && cd /soul && git checkout -q ${SOUL_COMMIT} \
+ && git apply --verbose --exclude='test/*' /patches/*.patch && bash packaging/core.sh
+
+FROM docker.io/library/debian:13
+
+ARG SOUL_VERSION=20270101.2
+ARG SOUL_SHA256=ee5c89095538321185817d73f49c03219335f68ffd939eb2b284c09b9ee31039
+
+# 1 what Soul needs   2 D-Bus, sound, portals   3 programs   4 the way in from a browser
+RUN apt-get update -q && apt-get install -y -q --no-install-recommends \
+      ca-certificates python3 python3-pip python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 \
+      gir1.2-gtk4layershell-1.0 libgtk4-layer-shell0 dbus-daemon dbus-bin dconf-cli grim wtype xkb-data procps \
+      adwaita-icon-theme librsvg2-common fonts-dejavu-core fonts-cantarell fonts-noto-cjk \
+      pipewire pipewire-bin pipewire-pulse wireplumber xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk \
+      foot nautilus gnome-text-editor chromium chromium-sandbox libgl1-mesa-dri libegl1 \
+      wayvnc novnc websockify tini \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN echo "soul-desktop==${SOUL_VERSION} --hash=sha256:${SOUL_SHA256}" > /tmp/soul.txt \
+ && pip install --no-cache-dir --break-system-packages --no-deps --require-hashes -r /tmp/soul.txt && rm /tmp/soul.txt
+COPY --from=core /out/libsoul.so /tmp/libsoul.so
+RUN install -m 755 /tmp/libsoul.so "$(python3 -c 'import soul_desktop; print(soul_desktop.__path__[0])')/libsoul.so" && rm /tmp/libsoul.so
+
+RUN useradd -m -u 1000 -s /bin/bash soul && install -d -o soul -g soul -m 700 /run/user/1000
+# Wayland only: there is no X server here
+RUN echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --ozone-platform=wayland"' > /etc/chromium.d/soul-os
+COPY session.sh /usr/local/bin/soul-os-session
+RUN chmod 755 /usr/local/bin/soul-os-session
+
+USER soul
+WORKDIR /home/soul
+ENV XDG_RUNTIME_DIR=/run/user/1000 LANG=C.UTF-8 PYTHONUTF8=1
+EXPOSE 6080
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/soul-os-session"]
