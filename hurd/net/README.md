@@ -9,6 +9,7 @@ a real network.
 |---|---|
 | `build.sh` | builds and installs both, on the Hurd, as root: `./build.sh [tinc] [nfs]` |
 | `start-tinc.sh` | starts a tinc network; writes its `tinc-up` when there is none |
+| `start-at-boot` | starts a tinc network at every boot, once copied to `/etc/boot.d` |
 | `mount-nfs.sh` | mounts an export |
 | `hurd-route.c` | adds or removes a route (Debian has no `route` or `ip` for the Hurd); `build.sh` installs it |
 | `../patches/tinc-1.1-gnu-hurd.patch` | for tinc 1.1, git 211e3dfaef32d8736962e25f0b096dad951b7104 (1.1pre18) |
@@ -44,11 +45,17 @@ Limits:
 - If pfinet cannot make the interface it ends, and the machine's whole network with it. Seen in its source, not in the tests.
   Have a console at hand the first time.
 - tinc's own test suite does not run: its Python part waits without end before it starts tincd.
-- Nothing starts tincd at boot.
+- Nothing starts tincd at boot by itself: see `start-at-boot`. Run by hand it works; a whole boot with it is not tested yet.
 
 To join a real network: make the node's own key on the Hurd (`tinc -n NETNAME init NAME`; an invitation with `tinc join` is
 not tested), add `Subnet = 192.0.2.2/32` to its host file, exchange host files with one node of the network, name that node
 in `tinc.conf` (`ConnectTo = OTHER`), then start as above. Use an address and a name that nobody else there has.
+
+A machine behind QEMU's own network (`-nic user`) joins through the computer it runs on: as `Address` in that
+node's host file put the gateway the machine sees. That node sees it under an address of its own, which would mislead the others, so put `IndirectData = yes`
+and `TCPOnly = yes` into the machine's `tinc.conf`: all its data then goes through that node. The node needs only the new
+host file, no restart (seen with three nodes of a later build of tinc 1.1). The first one or two packets to a new member are lost while the keys are
+exchanged. Look first at what the machine offers (ssh, a remote desktop): every member of the network can reach it from then on.
 
 ## NFS
 
