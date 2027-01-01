@@ -1,0 +1,40 @@
+# Soul OS with its own RDP session manager: a login with an RDP program starts Soul, and it stays when you leave.
+# systemd runs inside, because the session manager starts each desktop in its user's own systemd. See README.md.
+FROM docker.io/library/debian:13
+
+ARG SOUL_VERSION=20270101.3
+ARG SOUL_SHA256=19f74cf67875deecb5ea8e1f1222fe4cd048fc4a622174d9fc835f1fbaa642b0
+ARG KIT_VERSION=20270101.5
+ARG KIT_SHA256=54e6ab44173aac678e4f14a8d7a1b23b596ba5ad823b8ff4849f8e2ed65edbb3
+
+# 1 what Soul needs   2 systemd, D-Bus, sound, portals   3 programs   4 what the RDP server needs
+RUN apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+      ca-certificates python3 python3-pip python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 \
+      gir1.2-gtk4layershell-1.0 libgtk4-layer-shell0 dconf-cli grim wtype xkb-data procps \
+      adwaita-icon-theme librsvg2-common fonts-dejavu-core fonts-cantarell fonts-noto-cjk \
+      systemd systemd-sysv libpam-systemd dbus dbus-user-session \
+      pipewire pipewire-bin pipewire-pulse wireplumber xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk \
+      foot nautilus gnome-text-editor chromium chromium-sandbox libgl1-mesa-dri libegl1 \
+      libxtst6 libxdamage1 libxinerama1 libxrandr2 libxfixes3 libxext6 libxcursor1 libpulse0 fuse3 iproute2 \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN printf 'soul-desktop==%s --hash=sha256:%s\nrdp-kit-server==%s --hash=sha256:%s\n' \
+      "$SOUL_VERSION" "$SOUL_SHA256" "$KIT_VERSION" "$KIT_SHA256" > /tmp/two.txt \
+ && pip install --no-cache-dir --timeout 60 --retries 8 --resume-retries 8 --break-system-packages --no-deps --require-hashes -r /tmp/two.txt && rm /tmp/two.txt \
+ && cp -r "$(python3 -c 'import rdp_kit_server as k; print(k.__path__[0])')/server" /opt/freerdp-host \
+ && chown -R root:root /opt/freerdp-host && chmod -R u+rwX,go+rX,go-w /opt/freerdp-host && chmod 755 /opt/freerdp-host/bin/*
+
+# The user. The password comes from outside at each start (soul-os-password.service); without one nobody can log in.
+RUN groupadd freerdp-headless && useradd -m -u 1000 -s /bin/bash -G freerdp-headless soul \
+ && install -d -o soul -g soul /home/soul/.local /home/soul/.local/bin /home/soul/.config /home/soul/.config/freerdp /home/soul/.config/freerdp/sesman \
+ && ln -s /usr/local/bin/soul /home/soul/.local/bin/soul && echo soul > /home/soul/.config/freerdp/sesman/desktop
+RUN echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --ozone-platform=wayland"' > /etc/chromium.d/soul-os
+
+COPY soul-os-password.service freerdp-shadow-sesman.service /etc/systemd/system/
+RUN systemctl enable soul-os-password.service freerdp-shadow-sesman.service \
+ && systemctl mask systemd-udev-trigger.service systemd-networkd.service systemd-resolved.service systemd-firstboot.service \
+      console-getty.service getty@.service
+
+EXPOSE 13388
+STOPSIGNAL SIGRTMIN+3
+CMD ["/usr/lib/systemd/systemd"]
