@@ -3,7 +3,8 @@
 - `eventfds/`: epoll, timerfd, signalfd and eventfd for the GNU Hurd, as a library in the program itself. It carries the name of the BSDs' library
   (epoll-shim), so Wayland finds it the way it does there. `make check` runs its test, `make control` the same test on Linux's own calls.
 - `patches/wayland-1.26.0-hurd.patch`: one word in the build file, the peer's credentials, the loop's descriptor for foreign loops, and a counter in the tests.
-- `patches/wlroots-0.20.2-hurd.patch`: two names a newer xkbcommon has, and two lines in tinywl so that grim can take a picture.
+- `patches/wlroots-0.20.2-hurd.patch`: the machine's own screen, keyboard and mouse (`backend/hurd/`), two names a newer xkbcommon
+  has, and two lines in tinywl so that grim can take a picture.
 - `headers/`: what libdrm asks the BSDs for. `linux/input-event-codes.h` is needed too: copy it from a Linux machine into `/usr/local/include/linux`.
 
 ## The first window (2027-01-01)
@@ -15,7 +16,20 @@ Wayland 1.26.0, libdrm 2.4.134, wlroots 0.20.2 with tinywl, foot 1.29.0 and grim
 - foot: `-Ddocs=disabled -Dterminfo=disabled -Dtests=false -Dwerror=false -Dc_args="-DPATH_MAX=4096 -DSO_DOMAIN=39"`
 - run: `WLR_BACKENDS=headless WLR_RENDERER=pixman tinywl`, then `WAYLAND_DISPLAY=wayland-0 foot` and `grim picture.png`
 
-The screen is one in memory: nothing is on the machine's own screen yet, and no keyboard or mouse reaches it.
+That screen is one in memory; grim takes its picture.
+
+## The machine's own screen, keyboard and mouse (2027-01-01)
+
+As root, with the Hurd's console running (Debian starts it with the two repeaters this needs, `--repeat=kbd` and `--repeat=mouse`):
+
+    WLR_BACKENDS=hurd WLR_RENDERER=pixman tinywl -s foot
+
+- The console leaves the screen while the desktop runs and draws its text again when the desktop ends (Alt+Escape in tinywl).
+- `WLR_HURD_MODE=1920x1080` picks another size than 1280x800. `WLR_HURD_NO_VMMOUSE=1` takes the plain PS/2 mouse.
+- In QEMU (`-vga std`) the mouse's exact place and its wheel come over QEMU's own port. A plain PS/2 mouse has no wheel: the kernel does not pass it on.
+- The card is QEMU's and Bochs' (PCI 1234:1111) only. Real cards come later.
+- A desktop that is killed or crashes cannot give the text screen back: the last picture stays until a desktop starts and ends properly.
+- Hurd 0.9's console gives one mouse event less than a read has room for, so a read for one event gets nothing; we ask for 17.
 
 ## What is shown, and the limits
 
