@@ -1,0 +1,6 @@
+prefix=@PREFIX@
+Name: epoll-shim
+Description: epoll, timerfd, signalfd and eventfd for the GNU Hurd
+Version: 0.1
+Libs: -L${prefix}/lib -lepoll-shim -pthread
+Cflags: -I${prefix}/include/libepoll-shim

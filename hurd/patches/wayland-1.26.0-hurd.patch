@@ -1,0 +1,77 @@
+diff -ru a/meson.build b/meson.build
+--- a/meson.build	2026-07-16 11:24:51.000000000 -0400
++++ b/meson.build	2027-01-01 08:10:08.840672198 -0500
+@@ -74,9 +74,9 @@
+ config_h.set10('HAVE_BROKEN_MSG_CMSG_CLOEXEC', have_broken_msg_cmsg_cloexec)
+ 
+ if get_option('libraries')
+-	if host_machine.system() in ['freebsd', 'openbsd']
++	if host_machine.system() in ['freebsd', 'openbsd', 'gnu']
+ 		# When building for FreeBSD, epoll(7) is provided by a userspace
+-		# wrapper around kqueue(2).
++		# wrapper around kqueue(2); for the GNU Hurd, by one around poll().
+ 		epoll_dep = dependency('epoll-shim')
+ 	else
+ 		# Otherwise, assume that epoll(7) is supported natively.
+diff -ru a/src/event-loop.c b/src/event-loop.c
+--- a/src/event-loop.c	2026-07-16 11:24:51.000000000 -0400
++++ b/src/event-loop.c	2027-01-01 08:10:08.840672198 -0500
+@@ -1087,6 +1087,9 @@
+ WL_EXPORT int
+ wl_event_loop_get_fd(struct wl_event_loop *loop)
+ {
++#ifdef __GNU__
++	epoll_show_outside(loop->epoll_fd);
++#endif
+ 	return loop->epoll_fd;
+ }
+ 
+diff -ru a/src/wayland-os.c b/src/wayland-os.c
+--- a/src/wayland-os.c	2026-07-16 11:24:51.000000000 -0400
++++ b/src/wayland-os.c	2027-01-01 08:10:08.840672198 -0500
+@@ -125,6 +125,18 @@
+ 	*pid = ucred.pid;
+ 	return 0;
+ }
++#elif defined(__GNU__)
++int
++wl_os_socket_peercred(int sockfd, uid_t *uid, gid_t *gid, pid_t *pid)
++{
++	/* The Hurd cannot say who is at the other end (2026). The socket lies in
++	 * XDG_RUNTIME_DIR, which only its owner can enter: so it is the same
++	 * user. The process is not known, 0 as on FreeBSD before 13. */
++	*uid = geteuid();
++	*gid = getegid();
++	*pid = 0;
++	return 0;
++}
+ #else
+ #error "Don't know how to read ucred on this platform"
+ #endif
+diff -ru a/tests/test-helpers.c b/tests/test-helpers.c
+--- a/tests/test-helpers.c	2026-07-16 11:24:51.000000000 -0400
++++ b/tests/test-helpers.c	2027-01-01 08:10:08.840672198 -0500
+@@ -88,6 +88,23 @@
+ 	/* return the current number of entries */
+ 	return size / sizeof(struct kinfo_file);
+ }
++#elif defined(__GNU__)
++#include <fcntl.h>
++
++/*
++ * On the Hurd /dev/fd/N can be opened, but /dev/fd lists nothing: ask for each
++ * descriptor.
++ */
++int
++count_open_fds(void)
++{
++	int fd, count = 0;
++
++	for (fd = 0; fd < 4096; fd++)
++		if (fcntl(fd, F_GETFD) != -1)
++			count++;
++	return count;
++}
+ #else
+ int
+ count_open_fds(void)
