@@ -28,6 +28,9 @@ RUN printf 'soul-desktop==%s --hash=sha256:%s\nrdp-kit-server==%s --hash=sha256:
 RUN groupadd freerdp-headless && useradd -m -u 1000 -s /bin/bash -G freerdp-headless soul \
  && install -d -o soul -g soul /home/soul/.local /home/soul/.local/bin /home/soul/.config /home/soul/.config/freerdp /home/soul/.config/freerdp/sesman \
  && ln -s /usr/local/bin/soul /home/soul/.local/bin/soul && echo soul > /home/soul/.config/freerdp/sesman/desktop
+# What a person at the desktop misses first; soul may do everything in this container, without a password
+RUN apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends sudo curl wget && rm -rf /var/lib/apt/lists/* \
+ && echo 'soul ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/soul && chmod 440 /etc/sudoers.d/soul && visudo -cq
 RUN echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --ozone-platform=wayland"' > /etc/chromium.d/soul-os
 
 COPY soul-os-password.service freerdp-shadow-sesman.service /etc/systemd/system/
