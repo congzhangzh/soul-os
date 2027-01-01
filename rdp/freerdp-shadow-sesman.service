@@ -1,0 +1,14 @@
+# The kit's session manager. It listens on all addresses of the container; the container's owner decides who reaches it.
+[Unit]
+Description=RDP session manager: a login gets Soul, on port 13388
+After=network.target systemd-logind.service soul-os-password.service
+
+[Service]
+ExecStart=/opt/freerdp-host/bin/freerdp-shadow-sesman --bind 0.0.0.0 --port 13388 --headless-group freerdp-headless --no-usb --shadow /opt/freerdp-host/bin/freerdp-shadow-cli -- /gfx-av1 /gfx-av2
+RuntimeDirectory=freerdp-sesman
+RuntimeDirectoryMode=0755
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
