@@ -11,6 +11,7 @@ podman rm -f soul-os-rdp              # stop; your files stay in the volume soul
 ```
 
 - The password is the only lock; `run.sh` makes one. Give it an address of a private network, never one that the internet or a café’s Wi-Fi reaches.
+- `soul` may use `sudo` without a password. What you install that way is gone with the container (`podman rm`); only the home folder stays.
 - It does not start again by itself after a reboot.
 - It draws in software, without the graphics card.
 - Use a current RDP client: an old test build of ours (October 2026) asks for AV2 and then shows a black picture.
