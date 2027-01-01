@@ -1,0 +1,9 @@
+# The screen of the Hurd's virtual machine over RDP, with the RDP kit's server. Needs the image of ../../rdp.
+ARG BASE=localhost/soul-os-rdp:dev
+FROM ${BASE}
+RUN apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends xvfb xauth tigervnc-viewer tini \
+ && rm -rf /var/lib/apt/lists/*
+COPY door.sh /usr/local/bin/soul-os-door
+EXPOSE 23388
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["/usr/bin/tini", "-g", "--", "bash", "/usr/local/bin/soul-os-door"]
