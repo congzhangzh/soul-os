@@ -1,0 +1,51 @@
+diff -ru a/meson.build b/meson.build
+--- a/meson.build	2026-07-07 17:46:09.000000000 -0400
++++ b/meson.build	2027-01-01 08:23:23.150607381 -0500
+@@ -106,7 +106,7 @@
+ 	],
+ )
+ xkbcommon = dependency('xkbcommon',
+-	version: '>=1.8.0',
++	version: '>=1.7.0',
+ 	fallback: 'libxkbcommon',
+ 	default_options: [
+ 		'enable-tools=false',
+diff -ru a/tinywl/tinywl.c b/tinywl/tinywl.c
+--- a/tinywl/tinywl.c	2026-07-07 17:46:09.000000000 -0400
++++ b/tinywl/tinywl.c	2027-01-01 08:23:23.146607131 -0500
+@@ -18,9 +18,11 @@
+ #include <wlr/types/wlr_output_layout.h>
+ #include <wlr/types/wlr_pointer.h>
+ #include <wlr/types/wlr_scene.h>
++#include <wlr/types/wlr_screencopy_v1.h>
+ #include <wlr/types/wlr_seat.h>
+ #include <wlr/types/wlr_subcompositor.h>
+ #include <wlr/types/wlr_xcursor_manager.h>
++#include <wlr/types/wlr_xdg_output_v1.h>
+ #include <wlr/types/wlr_xdg_shell.h>
+ #include <wlr/util/log.h>
+ #include <xkbcommon/xkbcommon.h>
+@@ -955,6 +957,9 @@
+ 	/* Creates an output layout, which a wlroots utility for working with an
+ 	 * arrangement of screens in a physical layout. */
+ 	server.output_layout = wlr_output_layout_create(server.wl_display);
++	/* so that a program can take a picture of the screen */
++	wlr_screencopy_manager_v1_create(server.wl_display);
++	wlr_xdg_output_manager_v1_create(server.wl_display, server.output_layout);
+ 
+ 	/* Configure a listener to be notified when new outputs are available on the
+ 	 * backend. */
+diff -ru a/types/wlr_keyboard.c b/types/wlr_keyboard.c
+--- a/types/wlr_keyboard.c	2026-07-07 17:46:09.000000000 -0400
++++ b/types/wlr_keyboard.c	2027-01-01 08:23:23.142606882 -0500
+@@ -1,5 +1,10 @@
+ #include <assert.h>
+ #include <linux/input-event-codes.h>
++#include <xkbcommon/xkbcommon-names.h>
++#ifndef XKB_LED_NAME_COMPOSE
++#define XKB_LED_NAME_COMPOSE "Compose"
++#define XKB_LED_NAME_KANA "Kana"
++#endif
+ #include <stdlib.h>
+ #include <string.h>
+ #include <sys/mman.h>
