@@ -1,0 +1,62 @@
+--- a/compositor.py
++++ b/compositor.py
+@@ -1462,6 +1462,11 @@
+         await run("systemctl", "--user", "unset-environment", *names, "DCONF_PROFILE")
+ 
+ 
++def unix_server(talk, path):
++    """A Unix socket's server. The Hurd does not tell a socket its own path, by which Python would remove it at the end."""
++    return asyncio.start_unix_server(talk, path, **({"cleanup_socket": False} if sys.platform.startswith("gnu") else {}))
++
++
+ async def main():
+     saved = code_saved()
+     soul = Soul()
+@@ -1469,11 +1474,11 @@
+     viewer = None
+     if os.environ["SOUL_NAME"] == "soul-desktop":       # before the display: its server looks for this one at once
+         viewer = f"{os.environ['XDG_RUNTIME_DIR']}/sway-ipc.{os.getuid()}.{os.getpid()}.sock"
+-        await asyncio.start_unix_server(lambda *ends: soul.serve_viewer(*ends), viewer)
++        await unix_server(lambda *ends: soul.serve_viewer(*ends), viewer)
+     soul.start()
+     for sig in (signal.SIGTERM, signal.SIGINT):
+         soul.loop.add_signal_handler(sig, soul.done.set)
+-    server = await asyncio.start_unix_server(lambda *ends: soul.serve(*ends), f"{STATE}/control.sock")
++    server = await unix_server(lambda *ends: soul.serve(*ends), f"{STATE}/control.sock")
+     # The unix socket is the door. For debugging, SOUL_DOOR_TCP=127.0.0.1:47000 adds TCP, with a token.
+     if tcp := os.environ.get("SOUL_DOOR_TCP"):
+         token = secrets.token_urlsafe(24)
+--- a/core.c
++++ b/core.c
+@@ -5,7 +5,9 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <sys/ioctl.h>
++#ifdef __linux__
+ #include <sys/prctl.h>
++#endif
+ #include <time.h>
+ #include <unistd.h>
+ #include <wayland-client.h>
+@@ -1730,7 +1732,9 @@
+ }
+ /* returns the fd that asyncio watches, or -1; socket: its Wayland name, or NULL for a free one */
+ int soul_start(soul_cb cb, const char *process, const char *name) {
++#ifdef __linux__
+ 	prctl(PR_SET_NAME, process);   /* how the login server knows the desktop from a nested one */
++#endif
+ 	wlr_log_init(WLR_ERROR, NULL);
+ 	S.cb = cb;
+ 	wl_list_init(&S.windows);
+--- a/soul
++++ b/soul
+@@ -133,6 +133,9 @@
+               fi
+               # A login on a seat gets a privilege (CAP_WAKE_ALARM) that sandboxes refuse: GTK then has no icons and aborts.
+               drop=(setpriv --ambient-caps=-all --inh-caps=-all); start ;;
++    hurd)     # the machine's own screen under the GNU Hurd, as root: its console lends us keyboard, mouse and screen
++              unset WAYLAND_DISPLAY WAYLAND_SOCKET
++              export SOUL_NAME=soul-hurd WLR_BACKENDS=hurd; start ;;
+     entry)    command=$here/soul
+               if [ -f "$here/libsoul.so" ]; then      # a package: its folder changes with each version, this name stays
+                   command=$HOME/.local/bin/soul

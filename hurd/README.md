@@ -31,6 +31,22 @@ As root, with the Hurd's console running (Debian starts it with the two repeater
 - A desktop that is killed or crashes cannot give the text screen back: the last picture stays until a desktop starts and ends properly.
 - Hurd 0.9's console gives one mouse event less than a read has room for, so a read for one event gets nothing; we ask for 17.
 
+## Soul Desktop (2027-01-01)
+
+The whole of it runs on the machine's own screen: the dock, the menu bar, the clock, title bars, windows side by side, the overview.
+
+1. Debian's GTK for the Hurd knows only X11. Build GTK 4.20.3 with `patches/gtk-4.20.3-hurd.patch`: `meson setup b --wrap-mode=nofallback --prefix=/usr/local
+   --libdir=lib --buildtype=release -Dx11-backend=false -Dwayland-backend=true -Dbroadway-backend=false -Dvulkan=disabled -Dmedia-gstreamer=disabled
+   -Dprint-cups=disabled -Dprint-cpdb=disabled -Dintrospection=enabled -Dbuild-demos=false -Dbuild-testsuite=false -Dbuild-examples=false -Dbuild-tests=false`.
+   It needs libgtk-4-dev's and librsvg2-dev's dependencies, and about six minutes.
+2. gtk4-layer-shell 1.3.0: `-Dvapi=false`.
+3. Debian's python3-gi, python3-gi-cairo, python3-cairo, dconf-cli, librsvg2-common, adwaita-icon-theme, fonts-cantarell; foot with `ninja install`.
+4. Soul Desktop 20270101.3 with `patches/soul-desktop-20270101.3-hurd.patch`, then `WLROOTS=… soul/build.sh SOUL`.
+5. As root, `XDG_RUNTIME_DIR` a folder of its own (mode 700), `LD_LIBRARY_PATH=/usr/local/lib GI_TYPELIB_PATH=/usr/local/lib/girepository-1.0
+   XDG_DATA_DIRS=/usr/local/share:/usr/share bash SOUL/soul hurd`.
+
+Not there: X11 programs, sound, and what Soul asks Linux's /proc for (the inspector's numbers, who uses a camera). Not tried: the lock.
+
 ## What is shown, and the limits
 
 Shown on Debian GNU/Hurd amd64 (2027-01-01): all 148 cases of Wayland 1.26.0's tests end as on Linux, three times in a row.
