@@ -5,7 +5,7 @@ services:
     build:
       context: container
       dockerfile: Containerfile
-      network: host
+      network: ${SOUL_OS_BUILD_NETWORK:-default}
     ports: ["127.0.0.1:${SOUL_OS_PORT:-6080}:6080"]     # this computer only
     environment: ["SOUL_OS_PORT=${SOUL_OS_PORT:-6080}"]
     shm_size: 1gb                                       # Chromium draws through shared memory

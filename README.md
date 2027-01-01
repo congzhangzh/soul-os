@@ -24,4 +24,4 @@ Only this computer can reach it (127.0.0.1:6080). Another port: `SOUL_OS_PORT=60
 - **Chromium's sandbox is on.** `container/seccomp.json` is Docker's own list plus `clone` and `unshare`, which the sandbox needs.
 - **No sound in your browser:** programs can play, but this way of watching carries the picture only.
 - **It draws in software**, without the graphics card.
-- The build uses the host's network, because Docker's own bridge may have no name service.
+- If the build finds no servers (Docker's own network without a name service), put `SOUL_OS_BUILD_NETWORK=host` in `.env`.

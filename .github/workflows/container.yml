@@ -19,7 +19,7 @@ jobs:
       - name: Programs may make user namespaces, as on Debian (Chromium's sandbox)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Build
-        run: docker compose build --progress plain
+        run: docker compose --progress plain build
       - name: Start
         run: |
           docker compose up -d
