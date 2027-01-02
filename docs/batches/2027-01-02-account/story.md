@@ -27,4 +27,4 @@ Then you open an RDP program, the kind with which people reach a Windows compute
 - **The browser is for pages you trust.** The walls that a browser builds around each page on Linux do not exist on the Hurd yet. Sound and video in pages are not tested.
 - **The machine's own screen** (VNC) still shows a desktop of the administrator.
 - **End it with `halt`.** If the machine just stops, its next start may ask a question about the disk.
-- **Over a long line it can lag.** On your own computer it does not have to.
+- **Over a long line it can lag.** And where the line loses data, a letter you typed can now and then appear twice or three times. On your own computer neither has to happen.

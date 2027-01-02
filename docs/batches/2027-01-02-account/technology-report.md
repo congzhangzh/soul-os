@@ -42,7 +42,8 @@ Our test said that the user's programs did not run, and they did. The Hurd's `ps
 | What | What we know |
 |---|---|
 | sound | off until it is tested to the end |
-| the machine's own screen for an ordinary user | a small server for the graphics card exists as a first proof; the desktop does not use it yet |
+| the machine's own screen for an ordinary user | a small server for the graphics card exists, and the desktop has run on it in our tests; it is not in this release |
 | a browser with walls between pages | WebKit's sandbox is made of Linux parts |
 | a hard stop | may need a person at the next start |
+| a key that repeats itself over a bad line | seen twice in our two logins, over a line with a quarter of a second of delay and about 8 of 100 packets lost; in the second login it was 1 key of about 290. Likely cause: the program in the desktop repeats a key that is held for 0.6 seconds, and a lost packet can hold back the news that the key was let go |
 | useradd | not looked at why it stops; worth a report to Debian |
