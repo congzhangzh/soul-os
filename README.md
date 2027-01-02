@@ -6,6 +6,7 @@ A modern desktop that is to run on GNU Hurd, grown on Linux first. [The plan](do
 PipeWire, the desktop portals and Chromium. It uses the Linux kernel of the computer it runs on. The same desktop over RDP: [rdp/](rdp/README.md).
 
 **On the Hurd:** Soul Desktop runs in a virtual machine, on the machine's own screen: [hurd/](hurd/README.md).
+Start a Hurd of your own with one command: [hurd/start/](hurd/start/README.md). How all of it was made, and what comes next: [the book](docs/hurd-book/README.md).
 
 ```
 docker compose up -d --build

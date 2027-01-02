@@ -3,4 +3,7 @@
 # HOST is an ssh name whose key needs no password (default: far). Both sides have waypipe-c of the same version.
 host=far; case ${1:-} in ""|*://*|*.*) ;; *) host=$1; shift ;; esac
 export LD_LIBRARY_PATH=/usr/local/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-exec waypipe-c -c ${FAR_COMPRESS:-lz4} --remote-bin waypipe-c ssh -o ServerAliveInterval=20 "$host" chromium-far "$@"
+# its sound comes through the same connection into this desktop's PipeWire
+sound=() far=(); pulse=$XDG_RUNTIME_DIR/pulse/native there=/tmp/pulse-$$-$RANDOM
+[ ! -S "$pulse" ] || { sound=(-R "$there:$pulse"); far=(env "PULSE_SERVER=unix:$there"); }
+exec waypipe-c -c ${FAR_COMPRESS:-lz4} --remote-bin waypipe-c ssh "${sound[@]}" -o ServerAliveInterval=20 "$host" "${far[@]}" chromium-far "$@"

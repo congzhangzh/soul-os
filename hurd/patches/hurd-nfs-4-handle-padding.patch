@@ -1,0 +1,30 @@
+nfs: step over the padding of file handles
+
+Applies to: GNU Hurd, git 21702377adec7cbab9671a1839d0c297e9d3b13d, after hurd-nfs-3-tcp.patch.
+
+A version 3 file handle may have any length up to 64 bytes and is padded to a multiple of 4 on the wire.  The
+client rounded down, so with a server whose handles have another length (unfs3) everything after the handle was
+read one word off: type, mode, owner and size of each file.  Linux's own server has lengths that divide by 4.
+
+--- a/nfs/nfs.c
++++ b/nfs/nfs.c
+@@ -450,7 +450,8 @@
+   memcpy (&handle.data, p, handle.size);
+   /* Enter into cache.  */
+   lookup_fhandle (&handle, npp);
+-  return p + handle.size / sizeof (int);
++  /* On the wire, data is padded to a multiple of 4 bytes.  */
++  return p + INTSIZE (handle.size);
+ }
+ 
+ /* Decode *P into a stat structure; return the address of the
+--- a/nfs/cache.c
++++ b/nfs/cache.c
+@@ -195,5 +195,6 @@
+   hurd_ihash_add (&nodehash, (hurd_ihash_key_t) &np->nn->handle, np);
+   
+   pthread_mutex_unlock (&nodehash_ihash_lock);
+-  return p + len / sizeof (int);
++  /* On the wire, data is padded to a multiple of 4 bytes.  */
++  return p + INTSIZE (len);
+ }

@@ -1,0 +1,30 @@
+#!ipxe
+# Way 4: Debian GNU/Hurd in the menu of netboot.xyz, or from any iPXE prompt with a network:
+#     chain http://YOUR-SERVER/custom.ipxe
+# iPXE cannot start the Hurd's kernel itself (a 64-bit multiboot file with several modules). GRUB can, and Debian's small
+# network installer image has it inside: so the whole image goes into memory, as a CD, and starts from there.
+# BIOS computers only: memdisk works through the BIOS. 44 MB are loaded; the computer needs 1 GB of memory.
+set image http://cdimage.debian.org/cdimage/ports/latest/hurd-amd64/20260314/mini.iso
+set memdisk http://boot.netboot.xyz/memdisk
+iseq ${platform} pcbios || goto uefi
+menu Debian GNU/Hurd (64 bit)
+item install Debian's network installer
+item back    Back
+choose what || goto back
+goto ${what}
+
+:install
+kernel ${memdisk} iso raw || goto failed
+initrd ${image} || goto failed
+boot || goto failed
+
+:failed
+echo Could not load or start it. Is there a network, and at least 1 GB of memory?
+prompt Press a key to go back
+:back
+exit
+
+:uefi
+echo The Hurd starts from a BIOS only (or from the "legacy" mode of a UEFI computer).
+prompt Press a key to go back
+exit

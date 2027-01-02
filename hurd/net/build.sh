@@ -38,7 +38,7 @@ tinc() {
 
 nfs() {
     packages git ca-certificates gcc gnumach-dev hurd-dev libtirpc-dev
-    fetch hurd https://git.savannah.gnu.org/git/hurd/hurd.git $HURD hurd-nfs-1-fixes.patch hurd-nfs-2-mount-v3.patch hurd-nfs-3-tcp.patch
+    fetch hurd https://git.savannah.gnu.org/git/hurd/hurd.git $HURD hurd-nfs-1-fixes.patch hurd-nfs-2-mount-v3.patch hurd-nfs-3-tcp.patch hurd-nfs-4-handle-padding.patch
     # The Hurd's own build wants MIG and builds everything; this one program needs neither.
     cd "$SRC/hurd"
     sed 's/MASTER_HURD_VERSION/"0.9"/' version.h.in > version.h

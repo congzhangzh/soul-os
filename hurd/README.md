@@ -5,6 +5,7 @@
 - `patches/wayland-1.26.0-hurd.patch`: one word in the build file, the peer's credentials, the loop's descriptor for foreign loops, and a counter in the tests.
 - `patches/wlroots-0.20.2-hurd.patch`: the machine's own screen, keyboard and mouse (`backend/hurd/`), two names a newer xkbcommon
   has, and two lines in tinywl so that grim can take a picture.
+- `start/`: four ways to start a Hurd. `speed/`: a test of what the system costs. [The book](../docs/hurd-book/README.md) tells how all of it works.
 - `rdp/`: the RDP kit's server inside the Hurd. `net/`: a tinc node and an NFS client that talks to a Linux server of today, with [their own page](net/README.md).
   `web/`: a browser, PipeWire, and Chromium from a Linux machine as a window of the Hurd's desktop, also with [a page](web/README.md).
 - `headers/`: what libdrm asks the BSDs for. `linux/input-event-codes.h` is needed too: copy it from a Linux machine into `/usr/local/include/linux`.

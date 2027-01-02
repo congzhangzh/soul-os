@@ -13,7 +13,7 @@ a real network.
 | `mount-nfs.sh` | mounts an export |
 | `hurd-route.c` | adds or removes a route (Debian has no `route` or `ip` for the Hurd); `build.sh` installs it |
 | `../patches/tinc-1.1-gnu-hurd.patch` | for tinc 1.1, git 211e3dfaef32d8736962e25f0b096dad951b7104 (1.1pre18) |
-| `../patches/hurd-nfs-1-fixes.patch`, `-2-mount-v3`, `-3-tcp` | in this order, for the Hurd, git 21702377adec7cbab9671a1839d0c297e9d3b13d |
+| `../patches/hurd-nfs-1-fixes.patch`, `-2-mount-v3`, `-3-tcp`, `-4-handle-padding` | in this order, for the Hurd, git 21702377adec7cbab9671a1839d0c297e9d3b13d |
 
 ## tinc
 

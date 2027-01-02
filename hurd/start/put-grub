@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""put-grub FILESYSTEM CORE DISK MB: a disk with one partition at 1 MB and GRUB before it. No loop device, no root: GRUB's first
+sector looks for the rest in the second one, and grub-mkimage has written the rest's length into it."""
+import os, shutil, struct, sys
+
+fs, core, disk, mb = sys.argv[1:4] + [int(sys.argv[4])]
+boot = open("/usr/lib/grub/i386-pc/boot.img", "rb").read(440)
+core = open(core, "rb").read()
+assert len(core) < 2047 * 512, "GRUB is larger than the gap"
+with open(disk, "wb") as d:
+    d.truncate(mb << 20)
+    d.write(boot + struct.pack("<IH", 0x68757264, 0))
+    d.write(struct.pack("<B3sB3sII", 0x80, b"\xfe\xff\xff", 0x83, b"\xfe\xff\xff", 2048, (mb - 1) * 2048))
+    d.seek(510); d.write(b"\x55\xaa" + core)
+os.system(f"dd if={fs} of={disk} bs=1M seek=1 conv=notrunc,sparse status=none") == 0 or sys.exit("dd failed")

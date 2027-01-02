@@ -1,0 +1,22 @@
+#!/bin/bash
+# The very first start of a debootstrapped Hurd, in the place of the real start program (/usr/libexec/runsystem), which it puts back first.
+exec 3>&1
+main() {
+    export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C DEBIAN_FRONTEND=noninteractive
+    fsysopts / --writable
+    mv /usr/libexec/runsystem.real /usr/libexec/runsystem
+    /usr/lib/hurd/setup-translators -k; echo      # before this there is not even a pipe
+    echo "FIRST-START: $(uname -srm)"
+    mv /debootstrap/later /root/later      # debootstrap removes its own folder at the end
+    /debootstrap/debootstrap --second-stage || { echo "FIRST-START: debootstrap failed"; tail -40 /debootstrap/debootstrap.log; return 1; }
+    dpkg -i /root/later/*.deb && dpkg --configure -a && [ -z "$(dpkg --audit)" ] && apt-get check || { echo "FIRST-START: packages are not complete"; dpkg --audit; return 1; }
+    rm -r /root/later
+    printf 'deb http://deb.debian.org/debian-ports sid main\ndeb http://deb.debian.org/debian-ports unreleased main\n' > /etc/apt/sources.list
+    printf 'auto lo\niface lo inet loopback\n\nauto /dev/eth0\niface /dev/eth0 inet dhcp\n' > /etc/network/interfaces
+    apt-get clean; rm -f /etc/ssh/ssh_host_*      # every machine makes its own host keys
+    printf '#!/bin/sh\n[ -e /etc/ssh/ssh_host_ed25519_key ] || { ssh-keygen -A; /etc/init.d/ssh restart; }\n' > /etc/rc.local; chmod 755 /etc/rc.local
+    echo "FIRST-START: $(dpkg -l | grep -c ^ii) packages, all done"
+}
+main; sync; fsysopts / --readonly; sync
+echo "FIRST-START: off"; reboot -f || /sbin/reboot-hurd || halt -f
+sleep 30

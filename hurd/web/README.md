@@ -97,7 +97,7 @@ Checked:
 - Chromium's own sandbox is on, in the container without root ("You are adequately sandboxed").
 
 Limits:
-- No Linux machine, no Chromium. Its files and downloads are on that machine; its sound does not come over. Copy and paste between the two was not tested.
+- No Linux machine, no Chromium. Its files and downloads are on that machine; its sound comes through the same ssh connection into the desktop's PipeWire (a test tone arrived; long listening is not tested). Copy and paste between the two was not tested.
 - No graphics card on either side; scrolling and video were not measured.
 - When the ssh connection breaks, the window is gone.
 - The dock pins one browser and picks the shortest file name, so it picks Chromium. Without `chromium.desktop` it picks `soul-web`.
