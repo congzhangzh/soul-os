@@ -16,8 +16,8 @@ if [ ! -e $net/root.gz ]; then
     qemu-img convert -O raw $OUT/debootstrap.qcow2 /root/disk.raw
     dd if=/root/disk.raw of=/root/root.img bs=1M skip=1 conv=sparse status=none; rm /root/disk.raw
     e2fsck -fy /root/root.img > /root/fsck.log 2>&1 || [ $? -le 1 ] || { cat /root/fsck.log; exit 1; }
-    # the kernel that the disk starts with: the first one in its menu
-    f=$(debugfs -R "cat /boot/grub/grub.cfg" /root/root.img 2>/dev/null | awk '$1=="multiboot"{sub("/boot/","",$2); print $2; exit}'); debugfs -R "dump /boot/$f $net/gnumach.gz" /root/root.img 2>/dev/null
+    # Debian's kernel, the last one in the disk's menu: ours with the faster clock has no memory disk yet, which is a patch of Debian's
+    f=$(debugfs -R "cat /boot/grub/grub.cfg" /root/root.img 2>/dev/null | awk '$1=="multiboot"{sub("/boot/","",$2); k=$2} END{print k}'); debugfs -R "dump /boot/$f $net/gnumach.gz" /root/root.img 2>/dev/null
     for f in pci-arbiter acpi rumpdisk ext2fs exec; do debugfs -R "dump /hurd/$f.static $net/$f.static" /root/root.img 2>/dev/null; done
     printf '# the root file system is in memory\n' > /root/fstab
     printf '#!/bin/sh\n[ -e /etc/ssh/ssh_host_ed25519_key ] || { ssh-keygen -A; /etc/init.d/ssh restart; }\n[ -x /root/work.sh ] \&\& /root/work.sh\n' | sed 's/\\&/\&/g' > /root/rc.local

@@ -1,7 +1,6 @@
 # 4. Four ways to start a Hurd
 
-State: half. Ways 1 and 2 are proved from nothing to a login, and way 1 also on a clean machine at GitHub. Way 3 is proved on our own machine only: at GitHub it starts and lets one log in, but a file written there did not
-reach the server. Way 4 has shown the installer's menu, and was not followed to the end.
+State: half. Ways 1, 2 and 3 are proved from nothing to a login. Way 4 has shown the installer, and was not followed to the end.
 
 A port that only its makers can start stays with its makers. So each way is one script, in [`hurd/start`](../../hurd/start), and needs Linux with Docker or Podman. KVM makes it fast.
 
@@ -41,7 +40,10 @@ The machine loads a small system into memory over the network and then mounts a 
 
 **Proof:** reading, writing, renaming, deleting, and a program started from that folder. This way found the bug in the NFS client (section 3.8), because it used another server than everybody else.
 
-**Open:** the same proof on a clean machine. There the login works, but a file written in the folder does not arrive. The proof above used an NFS client with our newest patch, built by hand; whether the released client or only the timing is to blame is being looked at.
+**What the clean machine showed.** At GitHub the login worked, and a file written in the folder did not arrive. Two things had been true only on our own machine. Debian's NFS client speaks UDP, and the script's server listens only to TCP, so
+the client waited for ever and the file went into the empty folder below it. And our own client, with which we had proved this way, was built by hand and lay in no public place. Now the script fetches it, and checks its sum.
+
+**Without the faster clock.** Our kernel (chapter 6) cannot use a disk in memory: that is a patch of Debian's, and ours is built from the original source. So this way runs on Debian's kernel: 1000 sleeps of a millisecond take 20 seconds here, and 3 on the disk of way 1.
 
 Also open: the whole system cannot live on NFS yet. Shared libraries need `mmap`, which the client does not have.
 
@@ -49,5 +51,8 @@ Also open: the whole system cannot live on NFS yet. Shared libraries need `mmap`
 
 netboot.xyz [27] is a boot menu that loads systems over the network, and it takes entries of one's own. The Hurd's kernel needs to be given several files with arguments, in a form that the loader below the menu (iPXE [28])
 does not offer for 64-bit Hurd as we tried it. So the entry loads Debian's small installer image whole, by MEMDISK [29], which makes a disk out of memory.
+
+**The trap: two dates.** The small image loads the rest of the installer from today's archive. Debian's last published image, of March 2026, no longer fits to that: the tool that makes the file system asked for a newer C library than the
+image has. So the entry takes the image that Debian builds every day.
 
 **Open:** a complete installation this way, and an entry in the public menu, so that nobody needs ours.
