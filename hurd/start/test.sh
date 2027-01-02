@@ -17,7 +17,7 @@ until in_hurd true 2>/dev/null; do
     sleep 2
 done
 echo "login after $((SECONDS - t)) s"
-# a name, the packages in order, a page from the network; without a disk also a file on the NFS server, written there and read here
-in_hurd 'set -e; uname -srm; [ "$(uname -s)" = GNU ]; echo "$(dpkg -l | grep -c ^ii) packages"; [ -z "$(dpkg --audit)" ]; apt-get check > /dev/null; exec 3<>/dev/tcp/deb.debian.org/80; printf "HEAD /debian-ports/dists/sid/InRelease HTTP/1.0\r\nHost: deb.debian.org\r\n\r\n" >&3; read -r _ code _ <&3; [ "$code" = 200 ]; echo "the network works"; t=$SECONDS; perl -e "select undef, undef, undef, 0.001 for 1 .. 1000"; echo "1000 sleeps of 1 ms took $((SECONDS - t)) s"'; ok=$?
+# a name, the packages in order, fresh package lists with a good signature; without a disk also a file on the NFS server, written there and read here
+in_hurd 'set -e; uname -srm; [ "$(uname -s)" = GNU ]; echo "$(dpkg -l | grep -c ^ii) packages"; [ -z "$(dpkg --audit)" ]; apt-get check > /dev/null; apt-get -o Acquire::Retries=5 update > /tmp/update 2>&1 || true; if grep -E "^(W|E|Err)" /tmp/update; then exit 1; fi; grep -q "^Reading package lists" /tmp/update; echo "the network works, and apt takes the package lists"; t=$SECONDS; perl -e "select undef, undef, undef, 0.001 for 1 .. 1000"; echo "1000 sleeps of 1 ms took $((SECONDS - t)) s"'; ok=$?
 if [ "$name" = net ] && [ $ok = 0 ]; then word="hello $RANDOM"; in_hurd "echo $word > /work/from-the-hurd" && [ "$(cat "$out/work/from-the-hurd")" = "$word" ] && echo "the file on NFS arrived"; ok=$?; fi
 [ $ok = 0 ] && echo "ok: $name"; exit $ok
