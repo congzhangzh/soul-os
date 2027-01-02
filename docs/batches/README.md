@@ -6,3 +6,4 @@ changed, how we know, and what is not solved. [The book](../hurd-book/README.md)
 | Batch | In one line | For users | For engineers |
 |---|---|---|---|
 | 2027-01-02 | start a Hurd with one script, and waiting gets ten times shorter | [story](2027-01-02/story.md) | [report](2027-01-02/technology-report.md) |
+| 2027-01-02, second | the desktop, by one script more | [story](2027-01-02-desktop/story.md) | [report](2027-01-02-desktop/technology-report.md) |
