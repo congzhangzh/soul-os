@@ -18,6 +18,10 @@ Then a VNC viewer on `127.0.0.1:5900` shows the screen, as if you sat at the mac
 
 **Nothing of your desktop runs as the administrator any more,** here as there. What a program in it does by mistake hits your files, not the system.
 
+**Sound.** What plays on the Hurd comes out of the computer in front of you, over remote desktop. In the last release it was off, because the machine could stand still with it.
+
+**The remote desktop is there after every start.** On some computers with a new Intel processor it was missing now and then, without a word why. The reason was deep in the system and touched every script, not only ours.
+
 **`sudo` is quiet.** In the last release each `sudo` in the terminal first complained about a library. That line is gone.
 
 ## What is still not good
@@ -27,5 +31,5 @@ Then a VNC viewer on `127.0.0.1:5900` shows the screen, as if you sat at the mac
 - **About three dark seconds** at the start, before the clock comes.
 - **Only a virtual machine's screen.** The screen of a real computer does not work yet.
 - **A fast picture can tear.**
-- **No sound,** as before.
+- **Sound only over remote desktop.** The machine's own screen has none. Ten minutes without a break were tested, not a whole evening, and not a video.
 - **Everybody knows the password** until you change it with `passwd`.

@@ -9,6 +9,8 @@
 | the desktop on the machine's own screen was the administrator's | only root may map the card's memory and use its ports | a small server owns the card; the desktop asks it through libdrm | root → an ordinary account | the automatic test lists who runs what |
 | everybody who came by saw the desktop | it started open | it starts locked | open → a password first | wrong and right password tried by hand |
 | keyboard and mouse belong to root | the console's files know no `chown` | a starter opens them and hands the open files over | — | typed by hand, on the screen |
+| the remote desktop was missing after some starts, on some computers | the registers of new Intel processors (AMX) do not fit into the kernel's message; a signal handler then destroys registers of the program it interrupts, and bash loses the output of a command | the kernel leaves these registers off | 100 of 100 reads lost → none | in a kernel that claims such a processor; see section 5 |
+| sound was off | the machine could stand still with it | one setting of the sound system | off → on, over remote desktop | ten minutes without a break, on a machine at work |
 | `sudo` complained in each terminal | the desktop's own setting for the dynamic linker went on to the programs it starts | the setting is taken out after the start | one line of error → none | `sudo` in the terminal, over RDP |
 
 ## 1. The card behind a file
@@ -35,7 +37,28 @@ It belongs to Soul Desktop, which can now start locked by itself. The password i
 The test of the desktop looks at which user runs which program, takes a picture of the screen and looks at the port of the remote desktop. It had counted itself: the line that searched for a program contained the program's name. That is repaired. By hand, on a disk built from nothing: the lock, a wrong password, the right one, the terminal, the remote
 desktop beside it, and the end with `halt`, after which the machine was off in 9.7 seconds.
 
-## 5. Open
+## 5. A command that says nothing
+
+After 8 of 120 starts on GitHub's machines the remote desktop was missing, and never on ours. In the start script, `$(id -g soul)` had given nothing: no message, exit code 0.
+
+- **The chain.** `thread_get_state` hands a thread's registers over in an array of at most 1024 words, 4 KiB. With AMX the state of the large registers takes 11 KiB, so the call fails for every thread. The C library calls it before each signal handler. When
+  it fails, it takes the x87 registers alone, and after the handler the interrupted program goes on with changed vector registers. The function that repeats an interrupted request (`_hurd_intr_rpc_mach_msg`) keeps 16 bytes of it in such a register. The
+  pipe's server gets rubbish and answers `MIG_BAD_ARGUMENTS`; bash ends its reading at any error, as if there were no output.
+- **The repair** is in the kernel, when it sets up the processor: the two AMX bits stay out of XCR0. The state is then smaller than 3 KiB. Patch: `hurd/patches/gnumach-4-amx.patch`; test: `hurd/speed/signal-read.c`.
+
+| | reads with a signal that were lost | registers changed by a handler |
+|---|---|---|
+| a kernel that claims 11 KiB | 100 of 100 | 20 of 20 |
+| the same kernel, repaired | 0 of 100 | 0 of 20 |
+
+| 153 starts on GitHub's machines, before the repair | starts | with lost output |
+|---|---|---|
+| Intel Xeon 6975P-C and 8573C, with AMX | 54 | 13 |
+| Intel Xeon 8370C, AMD EPYC 7763, 9V74 and 9V45, without AMX | 99 | 0 |
+
+The kernel made no difference: 8 of 27 starts with Debian's, 5 of 27 with ours. Our first explanation, and the repair that followed from it, were wrong; the count showed it.
+
+## 6. Open
 
 | What | What we know |
 |---|---|

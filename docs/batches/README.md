@@ -8,4 +8,4 @@ changed, how we know, and what is not solved. [The book](../hurd-book/README.md)
 | 2027-01-02 | start a Hurd with one script, and waiting gets ten times shorter | [story](2027-01-02/story.md) | [report](2027-01-02/technology-report.md) |
 | 2027-01-02, second | the desktop, by one script more | [story](2027-01-02-desktop/story.md) | [report](2027-01-02-desktop/technology-report.md) |
 | 2027-01-02, third | an account of your own, a browser, and a login that holds | [story](2027-01-02-account/story.md) | [report](2027-01-02-account/technology-report.md) |
-| 2027-01-02, fourth | the machine's own screen asks for a password, and nothing of the desktop is the administrator's | [story](2027-01-02-screen/story.md) | [report](2027-01-02-screen/technology-report.md) |
+| 2027-01-02, fourth | the machine's own screen asks for a password, sound, and a remote desktop that comes at every start | [story](2027-01-02-screen/story.md) | [report](2027-01-02-screen/technology-report.md) |
