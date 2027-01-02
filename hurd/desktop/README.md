@@ -6,13 +6,17 @@
 cd hurd/start
 ./1-debootstrap.sh          # a Hurd
 ./desktop.sh                # a copy of it, with the desktop: Debian's packages and our archive
-./run.sh desktop            # then look at 127.0.0.1:5900 with a VNC viewer
+./run.sh desktop            # leave it running
 ```
+
+**Your desktop:** an RDP program to `127.0.0.1:3388`, user `soul`, password `soul` (`PASSWORD=... ./desktop.sh` chooses another). It is an ordinary account; `sudo` works with the same password. With it come a terminal and a web browser, *Web*.
+
+**The machine's own screen:** a VNC viewer to `127.0.0.1:5900`. This one still runs as root, because only root may reach the card: for looking, not for your mail.
 
 ![A terminal on the Hurd](desktop.png)
 
-Only your own computer can reach the screen and the login. There is no password: you come in with `ssh -i out/key -p 2226 root@127.0.0.1`. The desktop runs as root, because only root may reach
-the card; so use this machine to look and to try, not for your mail. In the machine: `soul-screen start`, `stop`, `state`; what the desktop says is in `/var/log/soul-screen.log`.
+Only your own computer can reach the two, and the login by `ssh -i out/key -p 2226 root@127.0.0.1`. Everybody knows the password: change it with `passwd` before you let another computer in. In the machine, as root: `soul-rdp start`, `stop`, `state` for
+your desktop, `soul-screen start`, `stop`, `state` for the one on the screen.
 
 | File | What it is |
 |---|---|
@@ -20,4 +24,4 @@ the card; so use this machine to look and to try, not for your mail. In the mach
 | `build.sh` | builds all of them in a fresh Hurd and packs them: `hurd-desktop.tar.xz` |
 | `soul-screen` | starts and stops the desktop on the machine's own screen |
 
-**Not in it yet:** sound, the RDP server, and the web browser; their recipes are in [`../web`](../web/README.md) and [`../rdp`](../rdp). How it all works: [the book](../../docs/hurd-book/03-how-it-works.md).
+**Sound** is on the disk, but off: it is still being tested. How it all works: [the book](../../docs/hurd-book/03-how-it-works.md).
