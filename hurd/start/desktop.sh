@@ -9,7 +9,7 @@ say() { echo "== $(date -u +%T) $*"; }
 in_hurd() { LC_ALL=C ssh -i $OUT/key -p "$PORT" -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "$@"; }
 
 say "1/3 our parts"
-parts=$(part hurd-desktop.tar.xz f76a95de0ed3b6df9c27414c97dc0519009ce378c05d05d457728ef05b954b31)
+parts=$(part hurd-desktop.tar.xz 5bcd3523a8d26fc4d11be82a9a7a05af06ea8c307ca47f090e6c96de81dbe5cf)
 cp $OUT/debootstrap.qcow2 $disk.new
 machine $name.make -no-reboot -drive file=$disk.new,format=qcow2 -nic "user,model=e1000,hostfwd=tcp:127.0.0.1:$PORT-:22" & qemu=$!
 trap 'kill $qemu 2>/dev/null' EXIT
