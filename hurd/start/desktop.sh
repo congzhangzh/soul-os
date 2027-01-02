@@ -32,7 +32,8 @@ in_hurd "set -e; export DEBIAN_FRONTEND=noninteractive
 in_hurd "cd $cache; tar -c *.deb; apt-get clean" | tar -x --no-same-owner -C $keep; mine -R $keep
 
 say "3/3 your account, and the desktop starts with the machine"
-printf 'soul:%s\n' "${PASSWORD:-soul}" | in_hurd 'set -e; id soul > /dev/null 2>&1 || useradd -m -s /bin/bash soul; chpasswd; adduser -q soul sudo'
+# on the Hurd useradd stops after the first file of /etc/skel, so the files are copied once more
+printf 'soul:%s\n' "${PASSWORD:-soul}" | in_hurd 'set -e; id soul > /dev/null 2>&1 || useradd -m -s /bin/bash soul; cp -r /etc/skel/. /home/soul; chown -R soul:soul /home/soul; chpasswd; adduser -q soul sudo'
 in_hurd 'mkdir -p /etc/boot.d; printf "#!/bin/sh\n( sleep 6; exec /usr/local/bin/soul-rdp start ) > /var/log/soul-rdp.log 2>&1 < /dev/null &\n" > /etc/boot.d/soul-rdp; chmod 755 /etc/boot.d/soul-rdp'
 [ "${SOUND:-}" = 1 ] || in_hurd 'chmod a-x /usr/local/bin/pipewire-session'      # sound is still being tested. SOUND=1 starts it: the machine can stand still with it; not with files you need
 # the system's own words go to the serial port; these stand on the screen until the desktop comes
