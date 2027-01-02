@@ -13,7 +13,7 @@
 | no easy way to a Hurd | — | three scripted ways | login from nothing | ways 1 and 3 on GitHub's clean machine, way 2 twice on ours |
 | `uv` does not know the system | three libraries and its own list of platforms | three patches | runs | version, environment, packages, a compiled one |
 
-Setting: a virtual machine with one processor and KVM, idle, medians. Nothing was tried on a real computer.
+Setting: a virtual machine with one processor and KVM, idle, medians. Nothing was tried on a real computer, and the hard stops ended the virtual machine from outside; no real power cut.
 
 ## 1. The clock: two changes
 
@@ -55,7 +55,7 @@ We also wrote a patch for disks without a journal (`hurd-ext2fs-1-directories.pa
 - **Way 3** has no disk: the system comes into memory, a folder comes from Linux by NFS. It needed a patch of Debian's in our kernel, for the disk in memory.
 - **Way 4**, an entry for netboot.xyz, is not finished. It stops with *No root file system is defined*.
 
-Three faults showed only where nothing had been prepared by hand. Our NFS client lay on our own machine and in no public place. Debian's client speaks UDP, and our server listened only to TCP. And the new disk lacked `debian-ports-archive-keyring`, so `apt-get update` refused the archive;
+Two faults showed only on a clean machine, where nothing had been prepared by hand. Our NFS client lay on our own machine and in no public place. And Debian's client speaks UDP, while our server listened only to TCP. A third one showed when we used the new disk for real work: it lacked `debian-ports-archive-keyring`, so `apt-get update` refused the archive;
 our test had asked only `apt-get check`, which looks at what is installed. The test now runs `apt-get update` and fails on the old disk.
 
 ## 4. uv
@@ -67,6 +67,6 @@ About 650 libraries, and three did not know the Hurd: `cap-primitives`, `aws-lc-
 | What | What we know |
 |---|---|
 | the kernel for several processors stands still under load | seen twice, once with an assertion in `vm_page_seg_free_to_buddy`, once without a word; being studied |
-| a root file system stood still after `sync` | once, on a machine with Debian's kernel and no journal; its memory is kept for study; cause unknown |
+| a root file system stands still after `sync` | twice on one older machine without a journal, once with Debian's kernel and once with ours; `sync` returned on our other machines; its memory is kept for study; cause unknown |
 | `stat` and small reads | 10 times macOS: four messages for one question |
 | patches to the projects | prepared, none sent yet |
