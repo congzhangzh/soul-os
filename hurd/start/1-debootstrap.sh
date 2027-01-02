@@ -16,7 +16,7 @@ printf '#!/bin/sh\n[ "$1" != -m ] || shift 2\ntouch "$1"\n' > /usr/local/bin/mkn
 # vim-tiny does not fit to vim-common at this moment of the archive; nano is there.
 debootstrap --foreign --arch=hurd-amd64 --extra-suites=unreleased --exclude=vim-tiny,vim-common --cache-dir=$OUT/packages \
     --keyring=/usr/share/keyrings/debian-ports-archive-keyring.gpg \
-    --include="openssh-server,ca-certificates,curl,sudo,less,nano,netbase,ifupdown,isc-dhcp-client,gnumach-image-1-amd64${EXTRA:+,$EXTRA}" \
+    --include="debian-ports-archive-keyring,openssh-server,ca-certificates,curl,sudo,less,nano,netbase,ifupdown,isc-dhcp-client,gnumach-image-1-amd64${EXTRA:+,$EXTRA}" \
     sid $T "$ARCHIVE/" > $OUT/$name.stage1.log || { tail -5 $OUT/$name.stage1.log; exit 1; }
 
 # coreutils in sid still wants a libssl that sid no longer has (debootstrap says nothing about it); "unreleased" has a newer one.
