@@ -106,17 +106,18 @@ If the server can turn on UDP (`udp=y` under `[nfsd]` in `/etc/nfs.conf`), the u
 ## TCP over a long line
 
 Everything that leaves the Hurd by TCP goes through pfinet, whose TCP is that of Linux 2.2. It takes each lost packet for a sign that the line is crowded, and halves its speed. On a long line that loses
-a few packets in a hundred by chance, next to nothing is left. Three patches change that, in this order, for Debian's hurd 0.9.git20261028-5:
+a few packets in a hundred by chance, next to nothing is left. Three patches change that, and a fourth repairs a fault with tunnels, in this order, for Debian's hurd 0.9.git20261028-5:
 
 | Patch in `../patches/` | What it does |
 |---|---|
 | [`hurd-pfinet-1-long-paths.patch`](../patches/hurd-pfinet-1-long-paths.patch) | on paths of 30 ms and more: measures how many packets really arrive in one round trip, and does not go below that. Goes above it by half, to notice when the line can carry more, and by as much again at the beginning |
 | [`hurd-pfinet-2-round-trip-at-accept.patch`](../patches/hurd-pfinet-2-round-trip-at-accept.patch) | measures the round trip already when a connection is accepted. Without that, the first lost packet cost 3 seconds, the next 6, then 12 |
 | [`hurd-pfinet-3-lost-retransmissions.patch`](../patches/hurd-pfinet-3-lost-retransmissions.patch) | when a packet sent again is lost too: sends a few instead of one, and waits longer only after six failures in a row; not when the line is crowded |
+| [`hurd-pfinet-4-tunnel-lock.patch`](../patches/hurd-pfinet-4-tunnel-lock.patch) | for VPNs: frees a packet that was read from a tunnel with the lock of the TCP code held. Applies alone, too |
 
 The idea of the first is that of [BBR](https://www.ietf.org/archive/id/draft-cardwell-iccrg-bbr-congestion-control-00.txt), in a much simpler form: no even spacing of the packets, no search for the shortest round trip.
 
-Measured with all three on an artificial line (Linux' netem): 270 ms there and back, 20 Mbit/s, chance losses towards the receiver. 3 MB, kbit/s, the middle one of three runs, all senders at once:
+Measured with the first three on an artificial line (Linux' netem): 270 ms there and back, 20 Mbit/s, chance losses towards the receiver. 3 MB, kbit/s, the middle one of three runs, all senders at once:
 
 | Packets lost | pfinet before | pfinet with the patches | Linux, Reno | Linux, CUBIC | Linux, BBR |
 |---|---|---|---|---|---|
@@ -147,7 +148,10 @@ one run each). Beside a Reno sender, measured with the first patch only, it take
 
 **What stays as it was:** the speed on paths under 30 ms, and peers without SACK or timestamps.
 
-**Limits:** it helps what the Hurd *sends*; for what it receives, the sender decides. These numbers come from the artificial line. IPv6 uses the same code and was not tested.
+**On a real line, through a VPN:** from a virtual machine to a server far away, about 200 ms, 7 to 15 % of the pings lost. 1.5 MB arrived whole 15 of 15 times in 7.9 to 18.4 seconds with all four patches; with Debian's pfinet 1 of 4 within 90 seconds. Without the
+fourth patch the first files went through, and then the whole machine came to be late: a pause of 10 ms took up to 1.3 seconds, with it 0.044. The [report](../../docs/batches/2027-01-02-long-line/technology-report.md) tells how it was found.
+
+**Limits:** it helps what the Hurd *sends*; for what it receives, the sender decides. There was no long run yet. IPv6 uses the same code and was not tested.
 
 To build it: Debian's source of the hurd package, `patch -p1`, `configure`, then `make` in the libraries pfinet needs and in `pfinet`. The new `/hurd/pfinet` is used from the next start.
 

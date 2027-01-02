@@ -129,13 +129,13 @@ the test found it 117 times in 540,000.
 
 ## A picture over a long line
 
-State of this section: the repair is tested on an artificial line. Missing: a real one, and a release that carries it.
+State of this section: repaired, tested on an artificial line and on a real one. Missing: a long run, a machine with one processor on the real line, and a ready disk that carries it.
 
-A remote desktop from another continent was slow in a way no faster computer would cure. The network programs of the Hurd all use one server, `pfinet`, and its TCP was taken from Linux 2.2.12 [34]. TCP has to guess how much a line can
+A remote desktop from another continent was slow in a way no faster computer would cure. The network programs of the Hurd all use one server, `pfinet`, and its TCP was taken from Linux 2.2.12 [35]. TCP has to guess how much a line can
 carry. That code guesses from lost packets: one lost, so the line is full, so send half as much. In a cable that is nearly always right. On a line of 270 milliseconds that loses a few packets in a hundred by chance, it is nearly
 always wrong, and the sender never recovers before the next loss.
 
-It is no fault of the Hurd alone. On the same line, Linux with its older methods is just as slow. What makes Linux quick there is BBR, from Google: "packet loss is not equivalent to congestion", so measure what arrives instead [35].
+It is no fault of the Hurd alone. On the same line, Linux with its older methods is just as slow. What makes Linux quick there is BBR, from Google: "packet loss is not equivalent to congestion", so measure what arrives instead [36].
 
 The first patch brings a small form of that idea into pfinet. On long lines it counts how many packets arrive in each round trip and does not fall below that number, whatever gets lost.
 
@@ -153,6 +153,22 @@ there than the old code, 1016 against 1332 kbit/s, because it kept too much on t
 With all three patches it gets 1526 to 1742. Beside an old sender on the same line it still takes more than its half, as BBR does.
 
 *Lesson:* the line that made us look was not the one that found the mistake.
+
+**Good on the test line, bad on the real one.** Then came the real line: a virtual machine, a server far away, 200 milliseconds, and a VPN between them. The first files went through well, and then none did. The fault was not in the new code. When the VPN program
+takes a packet from the tunnel, `pfinet` frees the packet and wakes up everybody who waits for room. It did that without the lock that guards its TCP. A woken thread looked, found nothing to do and lay down again, and the same call woke it again, round and round. One
+processor was busy with that, and the whole machine was late: a pause of 10 milliseconds took up to 1.3 seconds. The old code has the same lines. The repair is a few lines long: take the lock.
+
+| 1.5 MB over the real line | Whole |
+|---|---|
+| Debian's `pfinet` | 1 of 4 within 90 seconds |
+| with the lock only | 1 of 5 within 25 to 30 seconds; no more late pauses |
+| with the three TCP patches only, after each of two starts | 2 good, then 2 cut |
+| with all four | 15 of 15, in 8 to 18 seconds |
+| a Linux machine on the same line | all, in 4 to 9 seconds |
+
+Why the first files went through is not known.
+
+*Lesson:* the test line went through the network card, the real one through the tunnel. A test that leaves out one part of the way says nothing about that part.
 
 ## The plan, by what a person would notice
 
