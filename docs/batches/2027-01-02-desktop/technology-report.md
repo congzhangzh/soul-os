@@ -33,7 +33,7 @@ Everything is drawn by the processor, in the 1280 by 800 that the virtual machin
 
 ## 4. How we know
 
-On a fresh disk: login after 16 seconds, 295 packages, no package half installed, 1000 pauses of 1 ms in 2 seconds, both halves of the desktop running, and a picture of 65 KB that shows them. By hand, over VNC: a click opened the terminal, and the commands typed into it ran. The archive was searched for names and paths of the machine that made it: none.
+On a fresh disk: login after 16 seconds, 295 packages, no package half installed, 1000 pauses of 1 ms in 2 to 3 seconds, both halves of the desktop running, and a picture of 65 KB that shows them. By hand, over VNC: a click opened the terminal, and the commands typed into it ran. The archive was searched for names and paths of the machine that made it: none.
 
 ## 5. Corrected from the first batch
 
