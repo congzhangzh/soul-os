@@ -1,3 +1,13 @@
+--- a/apps.py
++++ b/apps.py
+@@ -6,6 +6,7 @@
+ 
+ if "SOUL_PART" in os.environ:       # GTK writes to the journal by itself, with this name
+     GLib.set_prgname(os.environ.pop("SOUL_PART"))
++    os.environ.pop("LD_PRELOAD", None)      # this part has it by now, and the programs it starts must not
+ 
+ # call its methods on the class: PyGObject 3.50 (Debian 13) does not know them on an app
+ DesktopAppInfo = GioUnix.DesktopAppInfo
 --- a/compositor.py
 +++ b/compositor.py
 @@ -117,6 +117,7 @@
