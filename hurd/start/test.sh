@@ -1,6 +1,6 @@
 #!/bin/bash
 # test.sh NAME COMMAND...: starts a machine with COMMAND, logs in by ssh, looks around, and ends it.  PATIENCE=seconds until the login (300)
-#   CUT=1: ends the machine in the middle of its work, as when the power goes; the next test wants it back by itself, with the file it had saved
+#   CUT=1: ends the machine in the middle of its work, as when the power goes; the next test wants it back by itself, with the file it had saved (needs a journal)
 #   ./test.sh debootstrap ./run.sh debootstrap      ./test.sh installer ./run.sh installer      ./test.sh net ./3-nfs.sh      ./test.sh desktop ./run.sh desktop
 set -uo pipefail; cd "$(dirname "$0")"; out=${OUT:-out}; name=$1; command=$2; shift; port=${PORT:-2226}
 "$@" > "$out/$name.test.log" 2>&1 < /dev/null & run=$!
