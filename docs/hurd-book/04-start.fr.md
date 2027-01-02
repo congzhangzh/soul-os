@@ -75,7 +75,7 @@ Une connexion en mode texte est pour ceux qui aiment cela. `desktop.sh` prend un
 
 **Deux choses que seul UEFI a montrées.** Le noyau n'apprend l'emplacement des tables ACPI que par la deuxième édition du protocole de GRUB [34] ; avec la première, la machine redémarrait sans cesse, sans un mot. Et la console, qui n'a pas de mode texte dans ce cas, dessine elle-même les lettres et a besoin d'une police que le petit disque avait laissée de côté. L'histoire des deux est dans le [rapport du cinquième lot](../batches/2027-01-02-live/technology-report.fr.md).
 
-**La limite :** seulement des machines virtuelles. Sur un véritable ordinateur, aucun bureau n'apparaîtrait, parce que le serveur de l'écran (section 3.3) ne connaît que la carte que présentent QEMU et Bochs. Aucun n'a été essayé.
+**Les limites :** seulement des machines virtuelles, et avec KVM : sans lui, l'unique démarrage que nous avons essayé s'est terminé par une invite de connexion et un écran noir. Sur un véritable ordinateur, aucun bureau n'apparaîtrait, parce que le serveur de l'écran (section 3.3) ne connaît que la carte que présentent QEMU et Bochs. Aucun n'a été essayé.
 
 ## Voie 4 : une entrée de menu
 

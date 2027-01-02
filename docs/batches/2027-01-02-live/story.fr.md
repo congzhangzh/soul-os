@@ -19,6 +19,7 @@ Un menu apparaît. Il démarre tout seul après cinq secondes. Puis quelques mot
 ## Ce qui n'est pas encore bon
 
 - **Seulement des machines virtuelles.** Notre écran ne connaît pour l'instant qu'une carte graphique, celle que présente QEMU. Sur un véritable ordinateur, aucun bureau n'apparaîtrait, et nous n'en avons pas essayé. C'est le prochain grand pas.
+- **Il lui faut la virtualisation matérielle (KVM).** C'est ainsi qu'un processeur aide une machine virtuelle. Sans elle, le système a démarré lors de notre unique essai, mais l'écran est resté noir.
 - **Il ne garde rien.** Vos fichiers ont disparu quand vous l'éteignez. Pour les garder, prenez [le disque](../../../hurd/start/README.md).
 - **Il lui faut de la mémoire.** Donnez-lui 4 Go. Avec 2,5 Go, il démarre, mais il reste peu pour vos programmes.
 - **Il a peu de place.** Environ 200 Mo sont libres. Quand ils sont pleins, un programme le dit, et le bureau continue. Nous n'avons pas essayé combien de temps vous pouvez naviguer sur le web avant d'en arriver là.

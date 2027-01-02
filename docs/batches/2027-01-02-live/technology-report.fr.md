@@ -73,7 +73,7 @@ Le fichier fait 344 Mo. Le créer à partir d'un disque terminé prend 44 seco
 |---|---|
 | un véritable ordinateur | le serveur de l'écran ne connaît que la carte que présentent QEMU et Bochs. Il pourrait prendre l'image simple qu'offre le micrologiciel ; c'est le plan (chapitre 7 du livre) |
 | VirtualBox, VMware et d'autres | pas essayé |
-| sans KVM | pas essayé |
+| sans KVM | essayé une fois, sur un ordinateur occupé : le système est arrivé après environ trois minutes, et l'écran est resté noir. La console du Hurd attend son propre démarrage pendant un temps fixe, elle a renoncé (*Connection timed out*), et sans la console il n'y a ni clavier ni bureau |
 | depuis le réseau, par iPXE ou netboot.xyz | pas essayé avec cette image ; c'est la suite |
 | un installateur | il n'y en a pas |
 | naviguer longtemps sur le web | pas essayé jusqu'à ce que la place soit pleine |
