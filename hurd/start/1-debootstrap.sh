@@ -31,7 +31,7 @@ for d in $T/var/cache/apt/archives/gnumach-image-1.*.deb; do dpkg-deb --fsys-tar
 kernel=$(cd $T/boot; ls gnumach-*.gz)
 mkdir -p $T/boot/grub $T/root/.ssh; boot_head 2 > $T/boot/grub/grub.cfg
 if [ "${KERNEL:-}" != debian ]; then
-    k=$(part gnumach-soul.gz cec0d0c877433f863ddd507d456fb60c0fc5875c08159724443905d9c68061d9); cp "$k" $T/boot/gnumach-soul.gz
+    k=$(part gnumach-soul.gz e3bf4b377d3e61b5e24122019ab89855325419d6f0b574cf70ad3fc126197b01); cp "$k" $T/boot/gnumach-soul.gz
     boot_entry "Debian GNU/Hurd, kernel with the faster clock" /boot/gnumach-soul.gz part:1:device:wd0 >> $T/boot/grub/grub.cfg
 fi
 boot_entry "Debian GNU/Hurd" "/boot/$kernel" part:1:device:wd0 >> $T/boot/grub/grub.cfg
@@ -47,6 +47,7 @@ sed -i 's/\(^\| \)e2fsprogs\( \|$\)/ /' $T/debootstrap/base
 mv $T/usr/libexec/runsystem $T/usr/libexec/runsystem.real; install -m 755 /start/first-start $T/usr/libexec/runsystem
 
 say "3/4 the disk"
+# No journal (-j): together with the kernel with the faster clock the first start stood still in half of the tries (../speed/README.md)
 mke2fs -q -t ext2 -o hurd -O ^resize_inode,^dir_index,^large_file -I 128 -b 4096 -L hurd -d $T /root/fs.raw $((SIZE - 1))M
 grub-mkimage -O i386-pc -o /root/core.img -p '(hd0,msdos1)/boot/grub' biosdisk part_msdos ext2 normal multiboot configfile serial terminal gzio echo
 /start/put-grub /root/fs.raw /root/core.img /root/disk.raw "$SIZE"; rm /root/fs.raw

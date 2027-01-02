@@ -33,7 +33,7 @@ jobs:
           path: hurd/start/out/packages
           key: hurd-packages-${{ hashFiles('hurd/start/tools.sh', 'hurd/start/1-debootstrap.sh') }}
       - name: Way 1, the disk
-        run: ./1-debootstrap.sh
+        run: PATIENCE=900 ./1-debootstrap.sh      # the first start takes about three minutes; one that stands still ends here, with its log
       - name: Way 1, the login
         run: ./test.sh debootstrap ./run.sh debootstrap
       - name: Way 3, no disk, the login
