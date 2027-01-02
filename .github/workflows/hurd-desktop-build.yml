@@ -60,7 +60,7 @@ jobs:
           h() { ssh -p 2226 -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 -o LogLevel=ERROR soul@127.0.0.1 "$@" < /dev/null; }
           t=$SECONDS; until h true 2>/dev/null; do kill -0 $q; [ $((SECONDS - t)) -lt 240 ]; sleep 3; done; echo "login with the password after $((SECONDS - t)) s"
           h 'id; uname -srm; echo soul | sudo -S -p "" id -u | grep -qx 0 && echo "sudo works"; echo soul | sudo -S -p "" sh -c "[ ! -e /root/.ssh/authorized_keys ]" && echo "no key of ours"'
-          for _ in $(seq 40); do h 'ps -eo user,args | grep -q "^soul .*[f]reerdp-shadow-cli /port"' && break; sleep 3; done; h 'ps -eo user,args | grep -E "^soul .*([f]reerdp-shadow-cli|[w]ireplumber|[c]ompositor.py)"'
+          for _ in $(seq 40); do h 'ps -eo user,args | grep -q "^ *soul .*[f]reerdp-shadow-cli /port"' && break; sleep 3; done; h 'ps -eo user,args | grep -E "^ *soul .*([f]reerdp-shadow-cli|[w]ireplumber|[c]ompositor.py)"'
           timeout 10 bash -c 'exec 3<>/dev/tcp/127.0.0.1/3388' && echo "the RDP port answers"
           h 'echo soul | sudo -S -p "" halt' || true; for _ in $(seq 30); do kill -0 $q 2>/dev/null || break; sleep 1; done; kill $q 2>/dev/null || true
       - if: always()

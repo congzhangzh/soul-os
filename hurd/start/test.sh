@@ -37,7 +37,7 @@ if [ "$name" = desktop ] && [ $ok = 0 ]; then
     [ $ok = 0 ] || in_hurd 'tail -20 /var/log/soul-screen.log'
     for e in ${ENGINE:-docker podman}; do "$e" exec "hurd-start-$(basename "$command" .sh)" sh -c "echo 'screendump /out/desktop.png -f png' | socat - unix:/out/desktop.monitor" > /dev/null 2>&1 && break; done; sleep 2
     # the person's own desktop: it runs as the user soul, the server too, the port answers; no sound unless SOUND=1 asked for it
-    in_hurd 'for i in $(seq 40); do [ "$(soul-rdp state | grep -c " runs$")" = 2 ] && break; sleep 2; done; soul-rdp state; ps -eo user,args | grep -E "^soul .*(compositor.py|wireplumber|freerdp-shadow-cli)" | wc -l | grep -qx "[3-9]"' && echo "the desktop and the server of the user soul run" || ok=1
+    in_hurd 'for i in $(seq 40); do [ "$(soul-rdp state | grep -c " runs$")" = 2 ] && break; sleep 2; done; soul-rdp state; ps -eo user,args | grep -E "^ *soul .*(compositor.py|wireplumber|freerdp-shadow-cli)" | wc -l | grep -qx "[3-9]"' && echo "the desktop and the server of the user soul run" || ok=1
     timeout 10 bash -c "exec 3<>/dev/tcp/127.0.0.1/${RDP:-3388}" && echo "the RDP port answers" || { echo "no answer on the RDP port"; ok=1; }
     size=$(stat -c %s "$out/desktop.png" 2>/dev/null || echo 0); echo "the picture of the screen: $out/desktop.png, $size bytes"; [ "$size" -gt 20000 ] || ok=1
 fi
