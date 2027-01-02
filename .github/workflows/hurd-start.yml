@@ -36,6 +36,8 @@ jobs:
         run: ./1-debootstrap.sh
       - name: Way 1, the login
         run: ./test.sh debootstrap ./run.sh debootstrap
+      - name: Way 1, cut off while it writes, and back by itself
+        run: CUT=1 ./test.sh debootstrap ./run.sh debootstrap && ./test.sh debootstrap ./run.sh debootstrap
       - name: Way 3, no disk, the login
         run: ./test.sh net ./3-nfs.sh
       - if: always()

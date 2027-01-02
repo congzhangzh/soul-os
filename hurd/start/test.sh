@@ -1,13 +1,14 @@
 #!/bin/bash
 # test.sh NAME COMMAND...: starts a machine with COMMAND, logs in by ssh, looks around, and ends it.  PATIENCE=seconds until the login (300)
+#   CUT=1: ends the machine in the middle of its work, as when the power goes; the next test wants it back by itself, with the file it had saved
 #   ./test.sh debootstrap ./run.sh debootstrap      ./test.sh installer ./run.sh installer      ./test.sh net ./3-nfs.sh
 set -uo pipefail; cd "$(dirname "$0")"; out=${OUT:-out}; name=$1; command=$2; shift; port=${PORT:-2226}
 "$@" > "$out/$name.test.log" 2>&1 < /dev/null & run=$!
 in_hurd() { LC_ALL=C ssh -i "$out/key" -p "$port" -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "$@"; }
 # whatever happens, no machine is left behind: ask the Hurd to halt, then QEMU to quit
 end() {
-    in_hurd 'sync; halt' > /dev/null 2>&1; for _ in $(seq 30); do kill -0 $run 2>/dev/null || return 0; sleep 1; done
-    echo "the machine did not turn itself off; ended by force"
+    [ -n "${cut:-}" ] || in_hurd 'sync; halt' > /dev/null 2>&1; for _ in $(seq ${cut:-30}); do kill -0 $run 2>/dev/null || return 0; sleep 1; done
+    [ -n "${cut:-}" ] || echo "the machine did not turn itself off; ended by force"
     for e in ${ENGINE:-docker podman}; do "$e" exec "hurd-start-$(basename "$command" .sh)" sh -c "echo quit | socat - unix:/out/$name.monitor" > /dev/null 2>&1 && break; done; wait $run
 }
 trap end EXIT
@@ -20,4 +21,13 @@ echo "login after $((SECONDS - t)) s"
 # a name, the packages in order, fresh package lists with a good signature; without a disk also a file on the NFS server, written there and read here
 in_hurd 'set -e; uname -srm; [ "$(uname -s)" = GNU ]; echo "$(dpkg -l | grep -c ^ii) packages"; [ -z "$(dpkg --audit)" ]; apt-get check > /dev/null; apt-get -o Acquire::Retries=5 update > /tmp/update 2>&1 || true; if grep -E "^(W|E|Err)" /tmp/update; then exit 1; fi; grep -q "^Reading package lists" /tmp/update; echo "the network works, and apt takes the package lists"; t=$SECONDS; perl -e "select undef, undef, undef, 0.001 for 1 .. 1000"; echo "1000 sleeps of 1 ms took $((SECONDS - t)) s"'; ok=$?
 if [ "$name" = net ] && [ $ok = 0 ]; then word="hello $RANDOM"; in_hurd "echo $word > /work/from-the-hurd" && [ "$(cat "$out/work/from-the-hurd")" = "$word" ] && echo "the file on NFS arrived"; ok=$?; fi
+if [ -e "$out/$name.cut" ] && [ $ok = 0 ]; then
+    in_hurd '[ "$(cat /root/saved)" = "$(seq 20000 | cksum)" ] && seq 20000 | cmp - /root/saved.data && rm -r /root/saved /root/saved.data /root/busy' && echo "back by itself after the cut, the saved file is whole"; ok=$?; rm "$out/$name.cut"
+fi
+if [ -n "${CUT:-}" ] && [ $ok = 0 ]; then      # files saved with sync, then thousands made and deleted while the machine is cut off
+    in_hurd 'seq 20000 > /root/saved.data; seq 20000 | cksum > /root/saved; mkdir -p /root/busy; sync
+        nohup sh -c "i=0; while :; do i=\$((i + 1)); mkdir /root/busy/\$i; echo \$i > /root/busy/\$i/a; echo \$i > /root/busy/\$i/b; rm /root/busy/\$i/a; done" > /dev/null 2>&1 < /dev/null &
+        sleep 8; n=$(ls /root/busy | wc -l); echo "cut off while it makes files, $n folders so far"; [ "$n" -gt 20 ]'; ok=$?
+    cut=1; touch "$out/$name.cut"
+fi
 [ $ok = 0 ] && echo "ok: $name"; exit $ok
