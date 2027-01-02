@@ -17,7 +17,8 @@ typing() { d 'rm -f ~/typed; setsid foot -e sh -c "read l; echo \$l > ~/typed; s
 sound() { d 'pw-cli info 0 >/dev/null && pw-dump | grep -q "wireplumber"'; }
 portal() { d 'gdbus introspect --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop | tee /dev/stderr | grep -q "interface org.freedesktop.portal.ScreenCast" '; }
 filechooser() { d 'gdbus introspect --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop | grep -q "interface org.freedesktop.portal.FileChooser"'; }
-web() { curl -sf "http://127.0.0.1:$port/vnc.html" | grep -qi novnc; }
+page() { curl -sf "http://127.0.0.1:$port/vnc.html" | grep -i novnc > /dev/null; }      # not grep -q: it stops reading, and curl calls that an error
+web() { within 10 page; }
 ws() { curl -s -m 3 -o /dev/null -w '%{http_code}' --http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
        -H 'Sec-WebSocket-Protocol: binary' -H "Sec-WebSocket-Key: $(head -c 16 /dev/urandom | base64)" "http://127.0.0.1:$port/websockify?token=$1"; }
 door() { [ "$(ws "$(d 'cat ~/.config/soul-os/token')")" = 101 ]; }

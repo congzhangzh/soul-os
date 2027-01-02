@@ -1,7 +1,7 @@
 #!/bin/bash
 # Way 1: a Hurd disk from nothing but Debian's packages, made on Linux without root.
 #   ./1-debootstrap.sh            makes out/debootstrap.qcow2; then: ./run.sh debootstrap
-#   SIZE=20480 (MB)  EXTRA=git,gcc (more packages)
+#   SIZE=20480 (MB)  EXTRA=git,gcc (more packages)  KERNEL=debian (without our faster kernel)
 # Linux unpacks the packages (debootstrap --foreign); the Hurd finishes them itself in its first start, because only it can run its programs.
 . "$(dirname "$0")/tools.sh"
 name=debootstrap; disk=$OUT/$name.qcow2; [ ! -e $disk ] || { echo "$disk is there already; move it away first" >&2; exit 1; }
@@ -29,7 +29,12 @@ mv $T/var/cache/apt/archives/e2fsprogs_*.deb $T/debootstrap/later/
 say "2/4 what Linux can prepare"
 for d in $T/var/cache/apt/archives/gnumach-image-1.*.deb; do dpkg-deb --fsys-tarfile "$d" | tar -C $T -x ./boot; done
 kernel=$(cd $T/boot; ls gnumach-*.gz)
-mkdir -p $T/boot/grub $T/root/.ssh; boot_menu "/boot/$kernel" part:1:device:wd0 > $T/boot/grub/grub.cfg
+mkdir -p $T/boot/grub $T/root/.ssh; boot_head 2 > $T/boot/grub/grub.cfg
+if [ "${KERNEL:-}" != debian ]; then
+    k=$(part gnumach-soul.gz cec0d0c877433f863ddd507d456fb60c0fc5875c08159724443905d9c68061d9); cp "$k" $T/boot/gnumach-soul.gz
+    boot_entry "Debian GNU/Hurd, kernel with the faster clock" /boot/gnumach-soul.gz part:1:device:wd0 >> $T/boot/grub/grub.cfg
+fi
+boot_entry "Debian GNU/Hurd" "/boot/$kernel" part:1:device:wd0 >> $T/boot/grub/grub.cfg
 install -m 600 $OUT/key.pub $T/root/.ssh/authorized_keys; chmod 700 $T/root/.ssh
 # debootstrap copies name and resolver of the computer it runs on: they are nobody else's business
 echo hurd > $T/etc/hostname; printf '127.0.0.1 localhost\n127.0.1.1 hurd\n' > $T/etc/hosts; echo "nameserver 10.0.2.3" > $T/etc/resolv.conf

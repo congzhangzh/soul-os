@@ -3,6 +3,7 @@
 #   ./2-installer.sh          installs into out/installer.qcow2 by itself (preseed.cfg has the answers); then: ./run.sh installer
 #   ./2-installer.sh iso      only makes out/installer-auto.iso, for another virtual machine or a CD: IT ERASES THE FIRST DISK THERE, without asking
 # The image is Debian's own, checked against the sum below; only the boot menu, the answers and your key are added to it.
+MEM=${MEM:-3G}      # with 2 GB the kernel ran out of pages it could free; with 4 GB part of them lie where the CD drive's driver cannot reach
 . "$(dirname "$0")/tools.sh"
 DATE=20260314; SHA256=500992bc1ba30caa2ee33e1f91b1c160ee3229ab7afce0534404360645c41c94
 name=installer; disk=$OUT/$name.qcow2; iso=$OUT/debian-hurd-netinst-$DATE.iso; auto=$OUT/$name-auto.iso
@@ -33,5 +34,8 @@ mine $auto; [ "${1:-}" != iso ] || { say "ready: $auto"; exit; }
 say "3/3 the installation"
 [ ! -e $disk ] || { echo "$disk is there already; move it away first" >&2; exit 1; }
 qemu-img create -q -f qcow2 $disk.new "${SIZE}M"
-machine $name.install -no-reboot -drive file=$disk.new,format=qcow2,cache=unsafe -serial file:$OUT/$name.install.syslog -cdrom $auto -boot d -nic user,model=e1000
+rm -f $OUT/$name.install.syslog
+timeout "${PATIENCE:-7200}" bash -c "$(declare -f machine accel); OUT=$OUT MEM=$MEM; machine $name.install -no-reboot -drive file=$disk.new,format=qcow2,cache=unsafe -serial file:$OUT/$name.install.syslog -cdrom $auto -boot d -nic user,model=e1000" || true
+# the last answer in preseed.cfg writes this word; without it the machine ended or hung on the way
+grep -aq "hurd-start: installed" $OUT/$name.install.syslog || { tail -n 20 $OUT/$name.install.syslog; echo "the installation did not reach its end" >&2; exit 1; }
 mv $disk.new $disk; mine $disk $OUT/*.log; say "ready: $disk     start it with ./run.sh $name"

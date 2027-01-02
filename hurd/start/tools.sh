@@ -1,6 +1,7 @@
 # Common to all ways; the scripts read it with "." and run themselves again inside the tool container.
 #   OUT=folder      where disks, keys and logs go (default: out, beside the scripts)
 #   ENGINE=docker   or podman; found by itself
+#   KERNEL=debian  Debian's own kernel alone (default: ours with the faster clock first in the menu, Debian's second)
 #   SNAPSHOT=...    the moment of Debian's archive that is used: the same moment gives the same packages, today and in years
 set -euo pipefail
 SNAPSHOT=${SNAPSHOT:-20270101T183840Z}
@@ -21,12 +22,21 @@ if [ -z "${IN_TOOLS:-}" ]; then
     "$ENGINE" image inspect hurd-start > /dev/null 2>&1 || "$ENGINE" build --network host -t hurd-start -f "$here/Containerfile" "$here"
     tty=(); [ ! -t 0 ] || tty=(-it)
     exec "$ENGINE" run --rm "${tty[@]}" "${kvm[@]}" --network host --name "hurd-start-$(basename "$0" .sh)" -e IN_TOOLS=1 -e SNAPSHOT="$SNAPSHOT" -e OWNER="$(id -u):$(id -g)" \
-        -e SIZE="${SIZE:-}" -e MEM="${MEM:-}" -e PORT="${PORT:-}" -v "$here:/start:ro" -v "$OUT:/out" hurd-start "/start/$(basename "$0")" "$@"
+        -e SIZE="${SIZE:-}" -e MEM="${MEM:-}" -e PORT="${PORT:-}" -e KERNEL="${KERNEL:-}" -v "$here:/start:ro" -v "$OUT:/out" hurd-start "/start/$(basename "$0")" "$@"
 fi
 OUT=/out; SIZE=${SIZE:-8192}; MEM=${MEM:-2G}; PORT=${PORT:-2226}; T=/root/tree
 mine() { case $ENGINE_ROOTLESS in yes) ;; *) chown "$OWNER" "$@" ;; esac; }      # the results belong to the person, not to root
 ENGINE_ROOTLESS=no; [ "$(awk '{print $3; exit}' /proc/self/uid_map)" = 4294967295 ] || ENGINE_ROOTLESS=yes
 accel() { if [ -w /dev/kvm ]; then echo "-accel kvm -cpu host"; else echo "-accel tcg,thread=multi"; fi; }
+
+# part NAME SHA256: what Debian does not have yet, built from this repository (hurd/speed/build-gnumach.sh, hurd/net/build.sh nfs); prints the file
+PARTS=https://github.com/congzhangzh/soul-os/releases/download/hurd-parts-20270102.1
+part() {
+    local f=$OUT/parts/$1; mkdir -p $OUT/parts
+    [ -e "$f" ] || { curl -fsSL --retry 8 --retry-all-errors -o "$f.new" "$PARTS/$1" && mv "$f.new" "$f"; } || { echo "could not fetch $PARTS/$1" >&2; return 1; }
+    echo "$2  $f" | sha256sum -c --quiet >&2 || return 1
+    mine -R $OUT/parts; echo "$f"
+}
 
 # A key for root in every machine we make: no passwords
 key() { [ -e $OUT/key ] || { ssh-keygen -q -t ed25519 -N '' -C hurd-start -f $OUT/key; mine $OUT/key $OUT/key.pub; }; }
@@ -38,14 +48,12 @@ machine() {
     qemu-system-x86_64 $(accel) -m "$MEM" -nodefaults -display none -vga std -serial "file:$OUT/$name.log" -monitor "unix:$OUT/$name.monitor,server,nowait" "$@"
 }
 
-# boot_menu KERNEL ROOT: GRUB's menu that starts the Hurd: the kernel, the buses, the disk driver, the file system, the program loader
-boot_menu() {
+# boot_entry TITLE KERNEL ROOT: an entry of GRUB's menu: the kernel, the buses, the disk driver, the file system, the program loader
+boot_head() { printf 'serial --unit=0 --speed=115200\nterminal_output console serial\nset timeout=%s\n' "$1"; }
+boot_entry() {
     cat <<G
-serial --unit=0 --speed=115200
-terminal_output console serial
-set timeout=1
-menuentry "Debian GNU/Hurd" {
-  multiboot $1 root=$2 console=com0
+menuentry "$1" {
+  multiboot $2 root=$3 console=com0
   module /hurd/pci-arbiter.static pci-arbiter --host-priv-port='\${host-port}' --device-master-port='\${device-port}' --next-task='\${acpi-task}' '\$(pci-task=task-create)' '\$(task-resume)'
   module /hurd/acpi.static acpi --next-task='\${disk-task}' '\$(acpi-task=task-create)'
   module /hurd/rumpdisk.static rumpdisk --next-task='\${fs-task}' '\$(disk-task=task-create)'

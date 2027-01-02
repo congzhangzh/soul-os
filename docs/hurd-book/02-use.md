@@ -55,7 +55,9 @@ This is what went wrong, in the order a person meets it. Each time the fault was
    exactly like a broken server.
 3. **It works, but it crawls.** The server followed the line and sent less picture, as it should. But whenever it had *no new measurement*, it took the line for unlimited and
    switched the sound back from 32 kbit/s to full size. On a line of 400 kbit/s the sound then arrived up to 30 seconds late and pushed the picture aside. The repair
-   is one condition: *no knowledge is no reason to send more.* It is written, and not yet built and tested.
+   is one condition: *no knowledge is no reason to send more.* Old and new server were then run side by side, each on a line of 300 kbit/s. Both turned the sound down. The old one turned it up again after 20
+   seconds, the new one had not when the test ended, 56 seconds after it had turned the sound down. *What is left:* the server measures the line by the pictures it sends. If nothing moves on the screen after the login, it learns nothing, and the sound
+   starts and stays at full size. The repair keeps a good setting; it does not find one.
 4. **No sound from the browser.** Chromium runs on another machine, and the bridge that carries its window (waypipe) carries no sound. Now the same ssh connection carries a second
    channel: the browser speaks to what looks like a local PulseAudio socket, and at the other end PipeWire in the Hurd plays it. A test tone arrived at its full
    strength; a long listening test is open.

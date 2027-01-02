@@ -16,6 +16,10 @@ After 1 or 2, start the machine and log in, with the key that the scripts made (
 ssh -i out/key -p 2226 root@127.0.0.1
 ```
 
-**State (2 January 2027):** 1 and 3 are proved from nothing to a login. 2 stops when the installer comes to the kernel package; 4 was seen up to the installer's menu. [More](../../docs/hurd-book/04-start.md)
+**State (2 January 2027):** 1, 2 and 3 are proved from nothing to a login; 4 was seen up to the installer. [More](../../docs/hurd-book/04-start.md)
+
+Two files that Debian does not have yet come from this repository's [release](https://github.com/congzhangzh/soul-os/releases/tag/hurd-parts-20270102.1). Way 1 gets a kernel with a faster clock (the second entry of the boot menu is Debian's own; `KERNEL=debian` leaves ours out). Way 3 gets a repaired NFS client; it runs on Debian's kernel, because ours cannot start from memory yet.
+
+`./test.sh debootstrap ./run.sh debootstrap` starts a machine, logs in, looks whether packages and network are in order, and ends it; GitHub does that with ways 1 and 3 on a clean computer at each change.
 
 Everything the scripts make lies in `out/`. With KVM (`/dev/kvm`) each way takes minutes, without it hours. Podman without root needs the package `crun` to use KVM; else the scripts take Docker if it is there.

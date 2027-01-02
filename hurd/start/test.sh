@@ -1,0 +1,23 @@
+#!/bin/bash
+# test.sh NAME COMMAND...: starts a machine with COMMAND, logs in by ssh, looks around, and ends it.  PATIENCE=seconds until the login (300)
+#   ./test.sh debootstrap ./run.sh debootstrap      ./test.sh installer ./run.sh installer      ./test.sh net ./3-nfs.sh
+set -uo pipefail; cd "$(dirname "$0")"; out=${OUT:-out}; name=$1; command=$2; shift; port=${PORT:-2226}
+"$@" > "$out/$name.test.log" 2>&1 < /dev/null & run=$!
+in_hurd() { LC_ALL=C ssh -i "$out/key" -p "$port" -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "$@"; }
+# whatever happens, no machine is left behind: ask the Hurd to halt, then QEMU to quit
+end() {
+    in_hurd 'sync; halt' > /dev/null 2>&1; for _ in $(seq 30); do kill -0 $run 2>/dev/null || return 0; sleep 1; done
+    echo "the machine did not turn itself off; ended by force"
+    for e in ${ENGINE:-docker podman}; do "$e" exec "hurd-start-$(basename "$command" .sh)" sh -c "echo quit | socat - unix:/out/$name.monitor" > /dev/null 2>&1 && break; done; wait $run
+}
+trap end EXIT
+t=$SECONDS
+until in_hurd true 2>/dev/null; do
+    kill -0 $run 2>/dev/null && [ $((SECONDS - t)) -lt "${PATIENCE:-300}" ] || { echo "no login after $((SECONDS - t)) s"; tail -n 20 "$out/$name.test.log"; tail -c 1500 "$out/$name.log"; exit 1; }
+    sleep 2
+done
+echo "login after $((SECONDS - t)) s"
+# a name, the packages in order, a page from the network; without a disk also a file on the NFS server, written there and read here
+in_hurd 'set -e; uname -srm; [ "$(uname -s)" = GNU ]; echo "$(dpkg -l | grep -c ^ii) packages"; [ -z "$(dpkg --audit)" ]; apt-get check > /dev/null; exec 3<>/dev/tcp/deb.debian.org/80; printf "HEAD /debian-ports/dists/sid/InRelease HTTP/1.0\r\nHost: deb.debian.org\r\n\r\n" >&3; read -r _ code _ <&3; [ "$code" = 200 ]; echo "the network works"; t=$SECONDS; perl -e "select undef, undef, undef, 0.001 for 1 .. 1000"; echo "1000 sleeps of 1 ms took $((SECONDS - t)) s"'; ok=$?
+if [ "$name" = net ] && [ $ok = 0 ]; then word="hello $RANDOM"; in_hurd "echo $word > /work/from-the-hurd" && [ "$(cat "$out/work/from-the-hurd")" = "$word" ] && echo "the file on NFS arrived"; ok=$?; fi
+[ $ok = 0 ] && echo "ok: $name"; exit $ok
