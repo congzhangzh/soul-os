@@ -71,6 +71,10 @@ The counter is measured once, at the start; only the time since the last tick, 1
 - Debian's source of 2026-12-09 takes both patches, but needs upstream's 3f85993 as well: without it the counter cannot be measured under KVM.
 - Not tested: a real computer, the 32-bit kernel with its Linux drivers (they keep their 100 ticks), Xen.
 
+**A third patch** belongs to this kernel: `../patches/gnumach-3-memory-disk.patch`, from Debian's own package (by Jérémie Koenig). Upstream does not have it, and
+without it our kernel could not start from a disk in memory, as way 3 of [`../start`](../start) does. With it, a machine without a disk logs in after 23 s, and 1000
+sleeps of 1 ms take 2 s there instead of 20.
+
 ## Repair 2: files (a journal, or one patch for ext2fs)
 
 Creating and deleting a file took 420 us, and macOS needs 29. The time was the disk's: each change of a folder was written at once, and the next change of the same
@@ -115,6 +119,7 @@ small read. The patch is for disks that stay without one; with a journal it chan
 An earlier form of the patch only left out the write. It was as quick, and after a crash 49 of 50 saved files were broken: the folder on the disk still named the old
 inode, which was deleted there already. That is why the order matters, and why a test of speed alone is not enough.
 
-Still right with the patch: 76 of 76 checks of eventfds, Wayland's 148 cases three times with the same result as before, PipeWire's 50 of 50. These ran without a journal.
+Still right, with the patch and no journal, and with the journal and the file server as shipped: 76 of 76 checks of eventfds, Wayland's 148 cases three times with the same
+result as before, PipeWire's 50 of 50. A whole machine with two journaled disks, killed while it worked, came back to the login by itself.
 Not tried: a full disk, `--sync`, real hardware. Known limit of the patch: when the cache of the disk is full, or the kernel needs the memory, inodes can still go out
 before the folders.
