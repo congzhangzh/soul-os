@@ -3,6 +3,7 @@
 #   ENGINE=docker   or podman; found by itself
 #   KERNEL=debian  Debian's own kernel alone (default: ours with the faster clock first in the menu, Debian's second)
 #   SNAPSHOT=...    the moment of Debian's archive that is used: the same moment gives the same packages, today and in years
+#   APT_PROXY=http://127.0.0.1:3142    a cache for Debian's packages on this computer, if you have one (default: none)
 set -euo pipefail
 SNAPSHOT=${SNAPSHOT:-20270101T183840Z}
 ARCHIVE=http://snapshot.debian.org/archive/debian-ports/$SNAPSHOT
@@ -22,8 +23,9 @@ if [ -z "${IN_TOOLS:-}" ]; then
     "$ENGINE" image inspect hurd-start > /dev/null 2>&1 || "$ENGINE" build --network host -t hurd-start -f "$here/Containerfile" "$here"
     tty=(); [ ! -t 0 ] || tty=(-it)
     exec "$ENGINE" run --rm "${tty[@]}" "${kvm[@]}" --network host --name "hurd-start-$(basename "$0" .sh)" -e IN_TOOLS=1 -e SNAPSHOT="$SNAPSHOT" -e OWNER="$(id -u):$(id -g)" \
-        -e SIZE="${SIZE:-}" -e MEM="${MEM:-}" -e PORT="${PORT:-}" -e KERNEL="${KERNEL:-}" -e VNC="${VNC:-}" -v "$here:/start:ro" -v "$OUT:/out" hurd-start "/start/$(basename "$0")" "$@"
+        -e SIZE="${SIZE:-}" -e MEM="${MEM:-}" -e PORT="${PORT:-}" -e KERNEL="${KERNEL:-}" -e APT_PROXY="${APT_PROXY:-}" -e VNC="${VNC:-}" -v "$here:/start:ro" -v "$OUT:/out" hurd-start "/start/$(basename "$0")" "$@"
 fi
+[ -z "${APT_PROXY:-}" ] || export http_proxy=$APT_PROXY
 OUT=/out; SIZE=${SIZE:-8192}; MEM=${MEM:-2G}; PORT=${PORT:-2226}; T=/root/tree
 mine() { case $ENGINE_ROOTLESS in yes) ;; *) chown "$OWNER" "$@" ;; esac; }      # the results belong to the person, not to root
 ENGINE_ROOTLESS=no; [ "$(awk '{print $3; exit}' /proc/self/uid_map)" = 4294967295 ] || ENGINE_ROOTLESS=yes
