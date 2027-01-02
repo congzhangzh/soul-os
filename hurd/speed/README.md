@@ -106,7 +106,8 @@ the boot stops at a prompt:
 | files saved with fsync and rename | none lost | none lost | none lost |
 | new files of the last seconds, without fsync | gone | there, with the right length, but **only zeros inside** | gone |
 
-Each case ran once or twice, so this says what can happen and not how often.
+Each case ran once or twice, so this says what can happen and not how often. First rounds of the test, two of them on disks that had been through a crash before,
+were not all the same: as shipped, the disk once repaired itself 3 s after making files and folders alone, and once needed a person 40 s after.
 
 **So: use a journal.** It is the only one of the three that came up alone after each crash, and it needs no new program. It costs 3 us at each `stat` and 2 us at each
 small read. The patch is for disks that stay without one; with a journal it changes nothing.
