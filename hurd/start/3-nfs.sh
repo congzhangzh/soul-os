@@ -16,7 +16,8 @@ if [ ! -e $net/root.gz ]; then
     qemu-img convert -O raw $OUT/debootstrap.qcow2 /root/disk.raw
     dd if=/root/disk.raw of=/root/root.img bs=1M skip=1 conv=sparse status=none; rm /root/disk.raw
     e2fsck -fy /root/root.img > /root/fsck.log 2>&1 || [ $? -le 1 ] || { cat /root/fsck.log; exit 1; }
-    for f in $(debugfs -R "ls -p /boot" /root/root.img 2>/dev/null | awk -F/ '{print $6}' | grep '^gnumach-.*gz$'); do debugfs -R "dump /boot/$f $net/gnumach.gz" /root/root.img 2>/dev/null; done
+    # the kernel that the disk starts with: the first one in its menu
+    f=$(debugfs -R "cat /boot/grub/grub.cfg" /root/root.img 2>/dev/null | awk '$1=="multiboot"{sub("/boot/","",$2); print $2; exit}'); debugfs -R "dump /boot/$f $net/gnumach.gz" /root/root.img 2>/dev/null
     for f in pci-arbiter acpi rumpdisk ext2fs exec; do debugfs -R "dump /hurd/$f.static $net/$f.static" /root/root.img 2>/dev/null; done
     printf '# the root file system is in memory\n' > /root/fstab
     printf '#!/bin/sh\n[ -e /etc/ssh/ssh_host_ed25519_key ] || { ssh-keygen -A; /etc/init.d/ssh restart; }\n[ -x /root/work.sh ] \&\& /root/work.sh\n' | sed 's/\\&/\&/g' > /root/rc.local
@@ -27,11 +28,12 @@ if [ ! -e $net/root.gz ]; then
 mkdir -p /work
 settrans -ac /work $NFS --nfs-program=3 --mount-port=$MOUNT_PORT --nfs-port=$NFS_PORT $SERVER:$EXPORT
 W
-    nfs=/hurd/nfs; [ ! -e $OUT/nfs ] || nfs="/usr/local/libexec/nfs --tcp"
-    printf 'SERVER=10.0.2.2\nEXPORT=/work\nMOUNT_PORT=20480\nNFS_PORT=20490\nNFS="%s"\n' "$nfs" > /root/work
+    # Debian's client speaks only UDP and stumbles over this server's file handles; ours has the repairs (../patches/hurd-nfs-*). OUT/nfs: your own build
+    client=$OUT/nfs; [ -e $client ] || client=$(part hurd-nfs 7e8a2fac132d4a63f78dda7e7d50920a82d54e58e744beeaba900ff1ccdd0e11)
+    printf 'SERVER=10.0.2.2\nEXPORT=/work\nMOUNT_PORT=20480\nNFS_PORT=20490\nNFS="/usr/local/libexec/nfs --tcp"\n' > /root/work
     { for f in fstab rc.local; do echo "rm /etc/$f"; echo "write /root/$f /etc/$f"; done; echo "sif /etc/rc.local mode 0100755"
       echo "write /root/work.sh /root/work.sh"; echo "sif /root/work.sh mode 0100755"; echo "write /root/work /etc/work"
-      [ ! -e $OUT/nfs ] || { echo "mkdir /usr/local/libexec"; echo "write $OUT/nfs /usr/local/libexec/nfs"; echo "sif /usr/local/libexec/nfs mode 0100755"; }; } > /root/changes
+      echo "mkdir /usr/local/libexec"; echo "write $client /usr/local/libexec/nfs"; echo "sif /usr/local/libexec/nfs mode 0100755"; } > /root/changes
     debugfs -w -f /root/changes /root/root.img > /root/debugfs.log 2>&1
     resize2fs -M /root/root.img > /root/resize.log 2>&1 || { cat /root/resize.log; exit 1; }
     blocks=$(dumpe2fs -h /root/root.img 2>/dev/null | awk '/^Block count/{print $3}')

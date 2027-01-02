@@ -1,0 +1,183 @@
+uv: the GNU Hurd as a system
+
+Applies to: uv 0.14.0. Python calls the system "gnu" (sysconfig: gnu-0.9-x86_64), Rust "hurd". The package tag is the one pip uses, gnu_0_9_x86_64.
+jemalloc does not know the Hurd, so the system's own allocator is used, as on FreeBSD and OpenBSD.
+
+--- a/crates/uv-platform/src/os.rs
++++ b/crates/uv-platform/src/os.rs
+@@ -82,6 +82,7 @@
+             uv_platform_tags::Os::FreeBsd { .. } => {
+                 Self::new(target_lexicon::OperatingSystem::Freebsd)
+             }
++            uv_platform_tags::Os::Gnu { .. } => Self::new(target_lexicon::OperatingSystem::Hurd),
+             uv_platform_tags::Os::Haiku { .. } => Self::new(target_lexicon::OperatingSystem::Haiku),
+             uv_platform_tags::Os::Illumos { .. } => {
+                 Self::new(target_lexicon::OperatingSystem::Illumos)
+--- a/crates/uv-python-interpreter/python/get_interpreter_info.py
++++ b/crates/uv-python-interpreter/python/get_interpreter_info.py
+@@ -595,6 +595,7 @@
+         "dragonfly",
+         "illumos",
+         "haiku",
++        "gnu",  # GNU Hurd
+     ]:
+         operating_system = {
+             "name": operating_system,
+--- a/crates/uv-performance-memory-allocator/src/lib.rs
++++ b/crates/uv-performance-memory-allocator/src/lib.rs
+@@ -9,6 +9,7 @@
+     not(target_os = "windows"),
+     not(target_os = "openbsd"),
+     not(target_os = "freebsd"),
++    not(target_os = "hurd"),
+     any(
+         target_arch = "x86_64",
+         target_arch = "aarch64",
+--- a/crates/uv-performance-memory-allocator/Cargo.toml
++++ b/crates/uv-performance-memory-allocator/Cargo.toml
+@@ -19,5 +19,5 @@
+ [target.'cfg(all(target_os = "windows"))'.dependencies]
+ mimalloc = { version = "0.1.50", default-features = false, features = ["v2"] }
+ 
+-[target.'cfg(all(not(target_os = "windows"), not(target_os = "openbsd"), not(target_os = "freebsd"), any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "powerpc64")))'.dependencies]
++[target.'cfg(all(not(target_os = "windows"), not(target_os = "openbsd"), not(target_os = "freebsd"), not(target_os = "hurd"), any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "powerpc64")))'.dependencies]
+ tikv-jemallocator = { version = "0.6.0", default-features = false, features = ["background_threads_runtime_support"] }
+--- a/crates/uv-distribution-types/src/minimum_libc_version.rs
++++ b/crates/uv-distribution-types/src/minimum_libc_version.rs
+@@ -45,6 +45,7 @@
+             | PlatformTag::NetBsd { .. }
+             | PlatformTag::OpenBsd { .. }
+             | PlatformTag::Dragonfly { .. }
++            | PlatformTag::Gnu { .. }
+             | PlatformTag::Haiku { .. }
+             | PlatformTag::Illumos { .. }
+             | PlatformTag::Solaris { .. }
+--- a/crates/uv-platform-tags/src/platform_tag.rs
++++ b/crates/uv-platform-tags/src/platform_tag.rs
+@@ -107,6 +107,8 @@
+     OpenBsd { release_arch: ReleaseArch },
+     /// Ex) `dragonfly_6_x86_64`
+     Dragonfly { release_arch: ReleaseArch },
++    /// Ex) `gnu_0_9_x86_64`, GNU Hurd
++    Gnu { release_arch: ReleaseArch },
+     /// Ex) `haiku_1_x86_64`
+     Haiku { release_arch: ReleaseArch },
+     /// Ex) `illumos_5_11_x86_64`
+@@ -149,6 +151,7 @@
+             Self::NetBsd { .. } => Some("NetBSD"),
+             Self::OpenBsd { .. } => Some("OpenBSD"),
+             Self::Dragonfly { .. } => Some("DragonFly"),
++            Self::Gnu { .. } => Some("GNU Hurd"),
+             Self::Haiku { .. } => Some("Haiku"),
+             Self::Illumos { .. } => Some("Illumos"),
+             Self::Solaris { .. } => Some("Solaris"),
+@@ -467,6 +470,7 @@
+             Self::NetBsd { release_arch } => write!(f, "netbsd_{release_arch}"),
+             Self::OpenBsd { release_arch } => write!(f, "openbsd_{release_arch}"),
+             Self::Dragonfly { release_arch } => write!(f, "dragonfly_{release_arch}"),
++            Self::Gnu { release_arch } => write!(f, "gnu_{release_arch}"),
+             Self::Haiku { release_arch } => write!(f, "haiku_{release_arch}"),
+             Self::Illumos { release_arch } => write!(f, "illumos_{release_arch}"),
+             Self::Solaris { release_arch } => write!(f, "solaris_{release_arch}_64bit"),
+@@ -783,6 +787,21 @@
+                 release_arch: rest
+                     .parse::<ReleaseArch>()
+                     .map_err(|_| ParsePlatformTagError::InvalidCharacters { tag: s.to_string() })?,
++            });
++        }
++
++        if let Some(rest) = s.strip_prefix("gnu_") {
++            // Ex) gnu_0_9_x86_64
++            if rest.is_empty() {
++                return Err(ParsePlatformTagError::InvalidFormat {
++                    platform: "gnu",
++                    tag: s.to_string(),
++                });
++            }
++            return Ok(Self::Gnu {
++                release_arch: rest
++                    .parse::<ReleaseArch>()
++                    .map_err(|_| ParsePlatformTagError::InvalidCharacters { tag: s.to_string() })?,
+             });
+         }
+ 
+--- a/crates/uv-platform-tags/src/tags.rs
++++ b/crates/uv-platform-tags/src/tags.rs
+@@ -759,6 +759,18 @@
+                 })?,
+             }]
+         }
++        (Os::Gnu { release }, arch) => {
++            let release = release.replace(['.', '-'], "_").to_lowercase();
++            let release_arch = format!("{release}_{arch}");
++            vec![PlatformTag::Gnu {
++                release_arch: release_arch.parse::<ReleaseArch>().map_err(|error| {
++                    PlatformError::InvalidReleaseArch {
++                        release_arch,
++                        error,
++                    }
++                })?,
++            }]
++        }
+         (Os::Haiku { release }, arch) => {
+             let release = release.replace(['.', '-'], "_").to_lowercase();
+             let release_arch = format!("{release}_{arch}");
+--- a/crates/uv-platform-tags/src/platform.rs
++++ b/crates/uv-platform-tags/src/platform.rs
+@@ -111,6 +111,7 @@
+             Os::OpenBsd { .. } => "OpenBSD",
+             Os::Dragonfly { .. } => "DragonFly",
+             Os::Illumos { .. } => "Illumos",
++            Os::Gnu { .. } => "GNU Hurd",
+             Os::Haiku { .. } => "Haiku",
+             Os::Android { .. } => "Android",
+             Os::Ios { .. } => "iOS",
+@@ -160,6 +161,10 @@
+         release: String,
+         arch: String,
+     },
++    /// GNU Hurd, which calls itself "GNU"
++    Gnu {
++        release: String,
++    },
+     Haiku {
+         release: String,
+     },
+@@ -185,6 +190,7 @@
+             Self::OpenBsd { .. } => write!(f, "openbsd"),
+             Self::Dragonfly { .. } => write!(f, "dragonfly"),
+             Self::Illumos { .. } => write!(f, "illumos"),
++            Self::Gnu { .. } => write!(f, "gnu"),
+             Self::Haiku { .. } => write!(f, "haiku"),
+             Self::Android { .. } => write!(f, "android"),
+             Self::Pyodide { .. } => write!(f, "pyodide"),
+accelerator.rs
+backend.rs
+lib.rs
+nvidia.rs
+--- a/crates/uv-torch/src/backend.rs
++++ b/crates/uv-torch/src/backend.rs
+@@ -400,6 +400,7 @@
+                     | Os::OpenBsd { .. }
+                     | Os::Dragonfly { .. }
+                     | Os::Illumos { .. }
++                    | Os::Gnu { .. }
+                     | Os::Haiku { .. }
+                     | Os::Android { .. }
+                     | Os::Pyodide { .. }
+@@ -432,6 +433,7 @@
+                 | Os::OpenBsd { .. }
+                 | Os::Dragonfly { .. }
+                 | Os::Illumos { .. }
++                | Os::Gnu { .. }
+                 | Os::Haiku { .. }
+                 | Os::Android { .. }
+                 | Os::Pyodide { .. }
+@@ -451,6 +453,7 @@
+                 | Os::OpenBsd { .. }
+                 | Os::Dragonfly { .. }
+                 | Os::Illumos { .. }
++                | Os::Gnu { .. }
+                 | Os::Haiku { .. }
+                 | Os::Android { .. }
+                 | Os::Pyodide { .. }

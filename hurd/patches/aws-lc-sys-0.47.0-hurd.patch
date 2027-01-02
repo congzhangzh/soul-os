@@ -1,0 +1,25 @@
+aws-lc-sys: the C library of the Hurd is glibc and needs _XOPEN_SOURCE like on Linux
+
+Applies to: aws-lc-sys 0.47.0. Build with AWS_LC_SYS_NO_JITTER_ENTROPY=1: its own source of random numbers knows a list of systems;
+without it the library takes them from the system.
+
+--- a/builder/cc_builder.rs
++++ b/builder/cc_builder.rs
+@@ -316,7 +316,7 @@
+             if target_os() != "emscripten" {
+                 build_options.push(BuildOption::flag("-pthread"));
+             }
+-            if target_os() == "linux" || target_os() == "emscripten" {
++            if target_os() == "linux" || target_os() == "hurd" || target_os() == "emscripten" {
+                 build_options.push(BuildOption::define("_XOPEN_SOURCE", "700"));
+             } else if target_vendor() != "apple" {
+                 // Needed by illumos
+@@ -406,7 +406,7 @@
+         // Add --noexecstack flag for assembly files to prevent executable stacks
+         // This matches the behavior of AWS-LC's CMake build which uses -Wa,--noexecstack
+         // See: https://github.com/aws/aws-lc/blob/main/crypto/CMakeLists.txt#L77
+-        if target_os() == "linux" || target_os().ends_with("bsd") {
++        if target_os() == "linux" || target_os() == "hurd" || target_os().ends_with("bsd") {
+             cc_build.asm_flag("-Wa,--noexecstack");
+         }
+ 

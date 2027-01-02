@@ -1,7 +1,7 @@
 # 4. Four ways to start a Hurd
 
-State: half. Ways 1 and 3 are proved from nothing to a login. Way 2 runs through most of Debian's installer and stops at the kernel package. Way 4 has shown the installer's menu, and was not followed
-to the end. None has run on a clean machine of somebody else yet.
+State: half. Ways 1 and 2 are proved from nothing to a login, and way 1 also on a clean machine at GitHub. Way 3 is proved on our own machine only: at GitHub it starts and lets one log in, but a file written there did not
+reach the server. Way 4 has shown the installer's menu, and was not followed to the end.
 
 A port that only its makers can start stays with its makers. So each way is one script, in [`hurd/start`](../../hurd/start), and needs Linux with Docker or Podman. KVM makes it fast.
 
@@ -29,7 +29,11 @@ own packages.
 
 Debian's installer reads its answers from a file (*preseeding* [26]). The file is put into the official image; nothing else in it is changed. The password of the administrator is random for each run, and a key opens ssh.
 
-**Open:** the kernel package does not install. The installer's own log is now written out of the machine, to find out why.
+- **Time:** seven and a half minutes, then a login after 23 seconds.
+- **Proof:** one complete installation, started twice: 335 packages, none broken, network. It has not been repeated from the beginning.
+- **The trap: memory.** With 2 GB one installation stood still while it read the list of Debian's packages. The installer's screen showed nothing; only the kernel's own console said *unable to recycle any page*: it found no
+  memory that it could free. With 4 GB the CD cannot be mounted; likely because QEMU then puts a part of the memory where the CD drive's driver cannot reach it. With 3 GB both work, so the script takes 3. Two earlier runs had
+  stopped before that, at the kernel package; that they had the same cause is not shown.
 
 ## Way 3: no disk at all
 
@@ -37,7 +41,9 @@ The machine loads a small system into memory over the network and then mounts a 
 
 **Proof:** reading, writing, renaming, deleting, and a program started from that folder. This way found the bug in the NFS client (section 3.8), because it used another server than everybody else.
 
-**Open:** the whole system cannot live on NFS yet. Shared libraries need `mmap`, which the client does not have.
+**Open:** the same proof on a clean machine. There the login works, but a file written in the folder does not arrive. The proof above used an NFS client with our newest patch, built by hand; whether the released client or only the timing is to blame is being looked at.
+
+Also open: the whole system cannot live on NFS yet. Shared libraries need `mmap`, which the client does not have.
 
 ## Way 4: a menu entry
 

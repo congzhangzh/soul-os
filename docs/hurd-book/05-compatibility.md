@@ -1,6 +1,6 @@
 # 5. Living with everybody else's software
 
-State: half. The idea has been proved in one library. `uv` does not build yet; the list of what stops it is below.
+State: half. The idea has been proved in one library, and `uv` runs. Missing: the other tools of a developer's first evening, and the way into the C library.
 
 ## One evening with a shell
 
@@ -40,18 +40,36 @@ The proof for the library is the first line of the table in chapter 3: 467 lines
 **Where it should end:** not in our library. In the GNU C library and in the Hurd, so that a program finds `epoll_create1` and `memfd_create` where it looks for them, and nobody has to know our names. Our library is the place where
 the behaviour is tried out first.
 
-## What stops uv, as an example
+## What stopped uv, as an example
 
-uv is a good test: 648 foreign libraries, all in one build. Most of them already know the Hurd, because somebody was there before. After about 400 of them had been compiled, two had stopped:
+uv is a good test: about 650 foreign libraries, all in one build. Most of them already know the Hurd, because somebody was there before. Three did not, and then uv itself:
 
-| Where | What | Whose work |
+| Where | What | The repair |
 |---|---|---|
-| `cap-primitives` | the Hurd's file times have another name in Rust's `libc` than on all other systems | one repair in that library's list, or in Rust's `libc`, which would serve everybody |
-| `aws-lc-sys` | a cryptography library; its build program stops on an unknown system. The reason is not read yet | open |
+| `cap-primitives` | the Hurd's file times have another name in Rust's `libc` than on other systems; two flags for opening files do not exist | a few lines. In Rust's `libc` they would serve every program |
+| `aws-lc-sys` | cryptography. The C library hides newer calls until one asks for them with a word; the build asks on Linux only. Its own source of random numbers took the unknown system for a Mac | one condition; the system's random numbers instead |
+| `jemalloc` | a memory allocator whose setup refuses the name `hurd-gnu` | left out, as uv does on FreeBSD and OpenBSD |
+| uv | its list of systems | one more system, next to Haiku: nine files, one of them Python |
 
-After these comes uv itself, which must learn the system's name.
+The repairs are in [`hurd/patches`](../../hurd/patches), the recipe in [`hurd/uv`](../../hurd/uv).
 
-Both lines show the same thing: the fault is never "the Hurd cannot". It is a list on which the Hurd is missing.
+**Seen on the Hurd afterwards:**
+
+```
+$ uv --version
+uv 0.14.0 (x86_64-unknown-hurd-gnu)
+$ uv venv
+Using CPython 3.14.11 interpreter at: /usr/bin/python
+$ uv pip install --no-binary :all: markupsafe
+      Built markupsafe==3.0.4
+$ uvx cowsay -t "uv on the Hurd"
+```
+
+An environment is there in less than a second. A web client was installed by `uv add` in 7 seconds and fetched a page. The package with compiled parts was compiled, because nobody offers it ready for the Hurd.
+
+**Stops at.** uv's installer script still says "unrecognized OS type: GNU", since uv's authors do not build for the Hurd. Ready Pythons for it do not exist either; uv uses Debian's. uv's own tests have not been run.
+
+All four lines of the table show the same thing: the fault was never "the Hurd cannot". It was a list on which the Hurd is missing.
 
 ## A check list for your own program
 

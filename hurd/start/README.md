@@ -16,7 +16,9 @@ After 1 or 2, start the machine and log in, with the key that the scripts made (
 ssh -i out/key -p 2226 root@127.0.0.1
 ```
 
-**State (2 January 2027):** 1 and 3 are proved from nothing to a login. 2 stops when the installer comes to the kernel package; 4 was seen up to the installer's menu. [More](../../docs/hurd-book/04-start.md)
+**State (2 January 2027):** 1, 2 and 3 are proved from nothing to a login; 4 was seen up to the installer. [More](../../docs/hurd-book/04-start.md)
+
+Ways 1 and 3 use two files that Debian does not have yet, from this repository's [release](https://github.com/congzhangzh/soul-os/releases/tag/hurd-parts-20270102.1): a kernel with a faster clock (the second entry of the boot menu is Debian's own; `KERNEL=debian` leaves ours out) and a repaired NFS client.
 
 `./test.sh debootstrap ./run.sh debootstrap` starts a machine, logs in, looks whether packages and network are in order, and ends it; GitHub does that with ways 1 and 3 on a clean computer at each change.
 

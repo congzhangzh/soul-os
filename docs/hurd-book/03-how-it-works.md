@@ -54,7 +54,7 @@ sets the clock to see it.
 **Proof.** Wayland's own 148 test cases end as they do on Linux, three times in a row. Our own test passes, and the same test passes on Linux's real calls (`make control`), so the test
 itself is right.
 
-**Stops at.** No edge-triggered epoll. Timers are 10 ms coarse, as the Hurd's clock is; section 3.6 shows who suffers.
+**Stops at.** No edge-triggered epoll. Timers are as coarse as the kernel's clock: 10 ms, or 1 ms with the kernel of chapter 6. Section 3.6 shows who suffers.
 
 ## 3.2 Wayland
 
@@ -123,7 +123,10 @@ Neither is a fault of the Hurd, and neither is quite a fault of the program. POS
 
 **Proof.** PipeWire's 50 tests. 144,000 frames sent, 144,000 came back, none different. The same way carries sound over RDP.
 
-**Stops at.** Blocks of 1024 frames (21 ms) or more. With 512, a recording had 105,470 wrong samples: the 10 ms clock wakes the graph too late. No sound hardware.
+**Stops at.** With Debian's kernel, blocks of 1024 frames (21 ms) or more: with 512 the 10 ms clock wakes the graph too late, and the recording is destroyed. With the kernel of chapter 6, 512 and 256 are right. No sound hardware.
+
+*A test that saw nothing:* our first tests of small blocks set the size in PipeWire's configuration and believed it. But the player asks for 100 ms of its own, and the blocks were 2048 frames whatever the configuration said. Only a size that is forced
+tests small blocks. The results above come from forced sizes.
 
 ## 3.7 Browsers
 
@@ -156,5 +159,7 @@ that address, answered by it, and the answer was lost. Only callers from the VPN
 ## 3.9 What did not work
 
 - **The kernel for several processors** stopped once in a parallel build (`vm_page_seg_free_to_buddy: Assertion failed`), and the disk needed a repair by hand. We use it only on a machine that may be lost.
+  A second time, with six compilers at work, two of them were killed by errors that made no sense in a compiler that runs well elsewhere (an illegal instruction at the first byte of a function), and two minutes later the
+  machine stood still: no message, all eight processors asleep, nobody left to wake them. The cause is not known. The state is kept for whoever looks for it.
 - **Full memory takes the whole system down.** The pager lost data, and the file system's process died. There is no limit for one program.
 - **A picture from outside** first came out white. The order in which three programs start inside one container was wrong; each was healthy.

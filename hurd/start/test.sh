@@ -18,6 +18,6 @@ until in_hurd true 2>/dev/null; do
 done
 echo "login after $((SECONDS - t)) s"
 # a name, the packages in order, a page from the network; without a disk also a file on the NFS server, written there and read here
-in_hurd 'set -e; uname -srm; [ "$(uname -s)" = GNU ]; echo "$(dpkg -l | grep -c ^ii) packages"; [ -z "$(dpkg --audit)" ]; apt-get check > /dev/null; curl -fsS --retry 3 -o /dev/null http://deb.debian.org/debian-ports/dists/sid/InRelease; echo "the network works"'; ok=$?
+in_hurd 'set -e; uname -srm; [ "$(uname -s)" = GNU ]; echo "$(dpkg -l | grep -c ^ii) packages"; [ -z "$(dpkg --audit)" ]; apt-get check > /dev/null; exec 3<>/dev/tcp/deb.debian.org/80; printf "HEAD /debian-ports/dists/sid/InRelease HTTP/1.0\r\nHost: deb.debian.org\r\n\r\n" >&3; read -r _ code _ <&3; [ "$code" = 200 ]; echo "the network works"; perl -MTime::HiRes=usleep,time -e "\$t = time; usleep 1000 for 1 .. 100; printf qq(a sleep of 1 ms takes %.1f ms\\n), (time - \$t) * 10"'; ok=$?
 if [ "$name" = net ] && [ $ok = 0 ]; then word="hello $RANDOM"; in_hurd "echo $word > /work/from-the-hurd" && [ "$(cat "$out/work/from-the-hurd")" = "$word" ] && echo "the file on NFS arrived"; ok=$?; fi
 [ $ok = 0 ] && echo "ok: $name"; exit $ok
