@@ -23,10 +23,12 @@ How much was needed, by part:
 |---|---|---|
 | epoll, timerfd, signalfd, eventfd | 467, new | a library |
 | Wayland | 77 | small repairs |
-| wlroots | 769, most of it one new file | a driver for screen, keyboard and mouse |
+| the server for the graphics card, and the starter | 1278, new | a program behind `/dev/dri/card0`, and one that hands over keyboard and mouse |
+| libdrm | 357 | the way from a program to that server |
+| wlroots | 758, most of it one new file | a driver for screen, keyboard and mouse |
 | GTK | 12 | one missing header |
-| Soul Desktop | 62 | one socket, two places only for Linux, a way to start |
-| RDP server (FreeRDP) | 173 | missing calls, sound optional |
+| Soul Desktop | 71 | one socket, two places only for Linux, a way to start |
+| RDP server (FreeRDP) | 278 in three patches | missing calls, sound on a slow line, another size at the login |
 | PipeWire, WirePlumber | 309, 44 | two deep traps, many small ones |
 | waypipe | 19 | one wrong number |
 | tinc | 294, most of it new files | a tunnel device |
@@ -119,7 +121,7 @@ The picture goes over RDP's graphics channel [14]; with the kit's own client it 
 
 **Proof.** Login, typing, a refused wrong password, a killed server that comes back while the desktop lives on.
 
-**Stops at.** One user, one desktop, one size. All of it is drawn *and* compressed by one processor.
+**Stops at.** One user. This desktop and the one on the machine's own screen are two. All of it is drawn *and* compressed by one processor.
 
 ## 3.6 Sound
 

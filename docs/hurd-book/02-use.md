@@ -75,7 +75,7 @@ None of the four is about the Hurd. All four decide whether a person says "it wo
 
 ## What is still bad
 
-- One desktop for one user at a time, in one size.
+- One user at a time. The machine's own screen and the remote desktop are two desktops, and the screen has one size; the remote one takes the size of the window.
 - A real loss of power or memory ends the whole system (chapter 3).
 - The browser on the Hurd has no sandbox. Use it for pages you trust.
 - No sound card, no graphics card, no Wi-Fi: this is a system for virtual machines and for remote use today.

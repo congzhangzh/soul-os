@@ -2,7 +2,7 @@
 
 *Fourth batch of 2 January 2027. What changes for you. The [technology report](technology-report.md) tells how.*
 
-**In release 20270102.4 the machine's own screen showed the desktop of the administrator,** open to everybody who came by. The account of your own, from [the third batch](../2027-01-02-account/story.md), would have helped you only over remote desktop.
+**In release 20270102.4 the machine's own screen showed the desktop of the administrator,** open to everybody who came by. [The third batch](../2027-01-02-account/story.md) gave you an account of your own, but only over remote desktop.
 
 **Now the screen asks who you are.** It starts with the clock, your name and a field for the password. Nothing of the desktop can be seen before. A wrong password is refused, the right one opens your desktop.
 
