@@ -55,4 +55,7 @@ does not offer for 64-bit Hurd as we tried it. So the entry loads Debian's small
 **The trap: two dates.** The small image loads the rest of the installer from today's archive. Debian's last published image, of March 2026, no longer fits to that: the tool that makes the file system asked for a newer C library than the
 image has. So the entry takes the image that Debian builds every day.
 
+**How far it came.** With the daily image of 1 January 2027 and our answers from way 2, the installer starts, finds the network and loads its parts. Then the partitioner says *No root file system is defined* and begins again; the disk stays
+empty. Why is not known: way 2 uses the same answers with the image of March, and there the disk is divided. The entry *Automated install* of the same image did not take what was typed; the one that is marked when the menu opens did.
+
 **Open:** a complete installation this way, and an entry in the public menu, so that nobody needs ours.
