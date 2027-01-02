@@ -1,6 +1,6 @@
 # 6. Speed
 
-State: half. Measured, and the causes sorted. Nothing has been repaired yet; each repair will add its numbers here.
+State: half. The clock is repaired and tested on a test machine. Files, and several processors, are open.
 
 The aim is simple to say: **the desktop should feel as quick as macOS.** macOS is the fair comparison, because it grew from the same root. Its kernel is based on Mach 3.0, as GNU Mach's ancestors are. But Apple links Mach together with
 the file system, the network and everything else into one kernel address space [33]. The Hurd keeps them apart. Where macOS makes a call, the Hurd sends a message. So some numbers can become equal, and some cannot.
@@ -9,46 +9,72 @@ the file system, the network and everything else into one kernel address space [
 
 [`osbench.c`](../../hurd/speed/osbench.c) measures what the *system* costs. Microseconds, the median of seven rounds:
 
-| | Hurd, idle | Linux | macOS | Hurd / macOS |
-|---|---|---|---|---|
-| 1000 steps of arithmetic | 3.1 | 3.1 | 4.4 | 0.7 |
-| copy 1 MB in memory | 9.8 | 10.0 | 19.6 | 0.5 |
-| **ask for the time** | 6.7 | 0.02 | 0.01 | **more than 500** |
-| read 1 byte of a file in memory | 3.8 | 1.8 | 0.31 | 12 |
-| read 64 KB of a file in memory | 13 | 2.7 | 1.5 | 9 |
-| stat | 6.8 | 0.8 | 0.5 | 14 |
-| open and close a file | 5.6 | 2.0 | 4.3 | 1.3 |
-| **create and delete a file** | 433 | 37 | 29 | **15** |
-| a byte through a pipe | 21 | 0.8 | 0.4 | 56 |
-| poll, nothing there | 22 | 0.4 | 5.6 | 4 |
-| a byte to another program and back | 43 | 5.5 | 3.3 | 13 |
-| start and end a thread | 19 | 23 | 14 | 1.3 |
-| fork and wait | 150 | 137 | 272 | 0.6 |
-| start a program and wait | 596 | 486 | 957 | 0.6 |
-| **sleep for 1 ms** | **20,000** | 1,053 | 1,513 | **13** |
+| | Hurd before | Hurd after | Linux | macOS | After / macOS |
+|---|---|---|---|---|---|
+| 1000 steps of arithmetic | 3.1 | 3.1 | 3.1 | 4.4 | 0.7 |
+| copy 1 MB in memory | 9.8 | 9.8 | 10.0 | 19.6 | 0.5 |
+| **ask for the time** | 6.7 | **0.20** | 0.02 | 0.01 | 15 |
+| read 1 byte of a file in memory | 3.5 | 3.4 | 1.8 | 0.31 | 11 |
+| read 64 KB of a file in memory | 13 | 13 | 2.7 | 1.5 | 9 |
+| stat | 6.7 | 6.4 | 0.8 | 0.5 | 13 |
+| open and close a file | 5.6 | 5.5 | 2.0 | 4.3 | 1.3 |
+| **create and delete a file** | 430 | 412 | 37 | 29 | **14** |
+| **a byte through a pipe** | 22 | **3.6** | 0.8 | 0.4 | 9 |
+| **poll, nothing there** | 25 | **3.6** | 0.4 | 5.6 | 0.6 |
+| **a byte to another program and back** | 44 | **8.3** | 5.5 | 3.3 | 2.6 |
+| **start and end a thread** | 19 | **7.3** | 23 | 14 | 0.5 |
+| fork and wait | 168 | 112 | 137 | 272 | 0.4 |
+| start a program and wait | 617 | 484 | 486 | 957 | 0.5 |
+| **sleep for 1 ms** | 20,000 | **2,000** | 1,053 | 1,513 | 1.3 |
 
 *The setting, which matters:* the Hurd is a virtual machine with one processor and KVM, on the same computer as the Linux column. macOS runs on another, newer computer, directly on the hardware. So the last column
-compares two whole systems as a person meets them, not two kernels on equal ground. Times below 0.1 are at the edge of what the test can see.
+compares two whole systems as a person meets them, not two kernels on equal ground. Times below 0.1 are at the edge of what the test can see. "Before" and "after" are medians of three runs of the same kernel source, built with the same
+options, without and with the two changes described below.
 
-## What the table says
+## What we believed first, and what was true
 
-**Computing is not slower.** Nor is starting programs. The old sentence "microkernels are slow" is wrong for both.
+The first version of this chapter said: *messages cost 5 to 10 microseconds each, a pipe is two of them, a program that answers is four.* It sounded right, because a microkernel sends messages and everybody knows that this is its price.
+It was wrong, and measuring one more thing showed it. A bare message to the kernel and back takes **0.2 microseconds**.
 
-**Waiting is slow, and that is what one feels.** A program that wants to rest for one millisecond gets twenty. The kernel's clock ticks a hundred times a second, and a sleep ends at the second tick. An animation, a cursor, a sound buffer, a server that
-waits for the next picture: each one waits for that tick. It also explains PipeWire's large blocks (section 3.6). On a busy desktop the same sleep took 47 ms.
+The other 6.5 went into reading a clock. To know the time *between* two ticks, the kernel read a timer chip, the HPET. In a virtual machine this chip does not exist: each look at it stops the machine, wakes the program that plays the
+chip, and starts the machine again. And nearly everyone asks for the time. The Hurd's pipes note it at every read and every write. So do `poll` and the start of a thread. A byte through a pipe paid for it more than once.
 
-**Messages cost 5 to 10 microseconds each.** A pipe is two of them, a program that answers is four. A desktop sends thousands a second.
+*Lesson:* the slowest thing in the table was in none of the lines that looked slow. A known explanation is the best hiding place for a fault.
+
+## Two changes
+
+**1. A thousand ticks a second instead of a hundred.** A sleep starts somewhere between two ticks and ends at the second one after it. With 100 ticks that makes 20 ms for a wish of 1 ms; on a busy desktop we saw 47. With 1000 ticks it is 2. Every animation,
+cursor and sound buffer waits for that tick. Some other places had quietly relied on the number 100: the Linux drivers inside the kernel, and the measurement of another timer at boot. The timer chip cannot divide to exactly 1 ms, so the kernel now counts
+the true length of a tick, or the clock would gain 13 seconds a day.
+
+**2. The time from the processor's own counter.** Every processor counts its cycles, and reading the counter takes a few nanoseconds and never leaves the virtual machine. The kernel measures at boot how fast it counts, and each tick starts it afresh, so an
+error cannot grow. With several processors it is used only if the processor promises that the counter never changes its pace; otherwise the chip stays in use.
+
+**What it does not change:** work inside a program, and files.
+
+**What it gives to sound.** PipeWire had needed blocks of 1024 frames, 21 ms. With 512 and 256 the old kernel destroyed the sound; with the new one each sample of both came back (with 256 somebody was late one to three times, without a loss). At 128
+frames, 3 ms, one run of two was right.
+
+**What it costs.** An idle Hurd now takes 0.9 to 1.0 % of one processor of the computer under it; before, 0.5 %. Seen from inside a busy machine the loss is smaller than the noise.
+
+**Is the clock still right?** It loses 0.8 millionths against the computer under it; before, 15. On a busy machine that got only half a processor, 0.4; the old one was wrong by 308. It never went back in 100 million readings. A machine that is paused
+stays behind by the length of the pause, as before.
+
+**Does everything else still work?** Wayland's 148 cases, three times; PipeWire's 50; our event library's 76: the same results on the old and on the new kernel.
+
+**Limits.** With several processors the counter needs a virtual machine that is told to show that its pace never changes; without that only the first change works. Neither has been tried on a real computer. The patches and the recipe are in
+[`hurd/speed`](../../hurd/speed).
 
 ## The plan, by what a person would notice
 
-| | What | Why it is slow | What could be done | What to hope for |
-|---|---|---|---|---|
-| 1 | the clock | 100 ticks a second | 1000 ticks, or a timer that is set for the moment it is needed | smooth movement, sound in small blocks; 1 ms takes 2 |
-| 2 | asking for the time | a message to the kernel, each time | the kernel shows the time on a page that programs can read | from 6.7 to far below 1 |
-| 3 | pipes, local sockets, poll | the scheduler's way from one program to the next | hand the processor straight to the one who is asked | half, perhaps (a guess) |
-| 4 | creating files | not known yet | look first | unknown |
-| 5 | drawing and compressing the picture on one processor | the kernel for several is not stable enough | find that crash | the largest gain for a remote desktop |
+| | What | State |
+|---|---|---|
+| 1 | the clock | done, on a test machine |
+| 2 | asking for the time | done by the same work. Below 0.20 would need a page that programs can read without asking; nobody would feel it |
+| 3 | pipes, local sockets, poll | five times as quick, without touching them |
+| 4 | creating files | next. Where the 430 microseconds go is not known |
+| 5 | drawing and compressing the picture on several processors | open. The kernel for several processors is not stable (section 3.9). The largest gain left for a remote desktop |
 
-What will stay: a read through a file server costs a message, and macOS's does not. That difference is the price of a design in which a broken file system is a broken program, not a dead machine.
+What will stay: a read through a file server costs messages and a change from one program to another, and macOS's does not. That difference is the price of a design in which a broken file system is a broken program, not a dead machine.
 
 The rule for every repair: the same test before and after, on an idle machine, three times, and Wayland's and PipeWire's own tests again, since a faster clock that loses a tick is worse than a slow one.

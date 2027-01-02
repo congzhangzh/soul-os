@@ -1,7 +1,6 @@
 # 4. Four ways to start a Hurd
 
-State: half. Ways 1 and 3 are proved from nothing to a login. Way 2 runs through most of Debian's installer and stops at the kernel package. Way 4 has shown the installer's menu, and was not followed
-to the end. None has run on a clean machine of somebody else yet.
+State: half. Ways 1, 2 and 3 are proved from nothing to a login. Way 4 has shown the installer, and was not followed to the end.
 
 A port that only its makers can start stays with its makers. So each way is one script, in [`hurd/start`](../../hurd/start), and needs Linux with Docker or Podman. KVM makes it fast.
 
@@ -29,7 +28,11 @@ own packages.
 
 Debian's installer reads its answers from a file (*preseeding* [26]). The file is put into the official image; nothing else in it is changed. The password of the administrator is random for each run, and a key opens ssh.
 
-**Open:** the kernel package does not install. The installer's own log is now written out of the machine, to find out why.
+- **Time:** seven and a half minutes, then a login after 23 seconds.
+- **Proof:** one complete installation, started twice: 335 packages, none broken, network. It has not been repeated from the beginning.
+- **The trap: memory.** With 2 GB one installation stood still while it read the list of Debian's packages. The installer's screen showed nothing; only the kernel's own console said *unable to recycle any page*: it found no
+  memory that it could free. With 4 GB the CD cannot be mounted; likely because QEMU then puts a part of the memory where the CD drive's driver cannot reach it. With 3 GB both work, so the script takes 3. Two earlier runs had
+  stopped before that, at the kernel package; that they had the same cause is not shown.
 
 ## Way 3: no disk at all
 
@@ -37,11 +40,22 @@ The machine loads a small system into memory over the network and then mounts a 
 
 **Proof:** reading, writing, renaming, deleting, and a program started from that folder. This way found the bug in the NFS client (section 3.8), because it used another server than everybody else.
 
-**Open:** the whole system cannot live on NFS yet. Shared libraries need `mmap`, which the client does not have.
+**What the clean machine showed.** At GitHub the login worked, and a file written in the folder did not arrive. Two things had been true only on our own machine. Debian's NFS client speaks UDP, and the script's server listens only to TCP, so
+the client waited for ever and the file went into the empty folder below it. And our own client, with which we had proved this way, was built by hand and lay in no public place. Now the script fetches it, and checks its sum.
+
+**Without the faster clock.** Our kernel (chapter 6) cannot use a disk in memory: that is a patch of Debian's, and ours is built from the original source. So this way runs on Debian's kernel: 1000 sleeps of a millisecond take 20 seconds here, and 3 on the disk of way 1.
+
+Also open: the whole system cannot live on NFS yet. Shared libraries need `mmap`, which the client does not have.
 
 ## Way 4: a menu entry
 
 netboot.xyz [27] is a boot menu that loads systems over the network, and it takes entries of one's own. The Hurd's kernel needs to be given several files with arguments, in a form that the loader below the menu (iPXE [28])
 does not offer for 64-bit Hurd as we tried it. So the entry loads Debian's small installer image whole, by MEMDISK [29], which makes a disk out of memory.
+
+**The trap: two dates.** The small image loads the rest of the installer from today's archive. Debian's last published image, of March 2026, no longer fits to that: the tool that makes the file system asked for a newer C library than the
+image has. So the entry takes the image that Debian builds every day.
+
+**How far it came.** With the daily image of 1 January 2027 and our answers from way 2, the installer starts, finds the network and loads its parts. Then the partitioner says *No root file system is defined* and begins again; the disk stays
+empty. Why is not known: way 2 uses the same answers with the image of March, and there the disk is divided. The entry *Automated install* of the same image did not take what was typed; the one that is marked when the menu opens did.
 
 **Open:** a complete installation this way, and an entry in the public menu, so that nobody needs ours.

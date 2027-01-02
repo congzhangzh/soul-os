@@ -55,7 +55,7 @@ Not there: X11 programs, and what Soul asks Linux's /proc for (the inspector's n
 The server of our [RDP kit](https://github.com/congzhangzh/rdp-release-kit) runs inside the Hurd and shares a Soul that has no monitor: a session of its
 own for an ordinary user.
 
-1. The kit's FreeRDP, `release-20270101.6` of https://github.com/congzhangzh/FreeRDP, with `patches/freerdp-release-20270101.6-hurd.patch`; then `rdp/build.sh FREERDP`.
+1. The kit's FreeRDP, `release-20270101.6` of https://github.com/congzhangzh/FreeRDP, with `patches/freerdp-release-20270101.6-hurd.patch` and `…-sound-on-a-slow-line.patch`; then `rdp/build.sh FREERDP`.
 2. Soul Desktop as above, copied to `/opt/soul`; an ordinary user with a password, called `soul` here.
 3. As root: `rdp/soul-rdp start` (also `stop`, `state`, and a user's name after it). It listens on port 3388. In QEMU, `hostfwd=tcp:ADDRESS:23388-:3388` lets others in.
 

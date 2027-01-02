@@ -4,14 +4,14 @@ State: full, and changing. The order is the plan; there are no dates.
 
 ## Soon
 
-1. **Speed** (chapter 6): the clock first.
-2. **The four ways on a clean machine:** the two open ones finished, and all of them run by a robot after each change, so that "works for us" becomes "works".
-3. **Sound over a slow line:** the repaired server built and heard.
-4. **uv,** then the other tools a developer types on the first evening.
+1. **Speed** (chapter 6): the clock is done on a test machine; files next.
+2. **The four ways on a clean machine:** the third and the fourth finished, and all of them run by a robot after each change, so that "works for us" becomes "works".
+3. **Sound over a slow line:** the repaired server keeps a good setting; it still has to find one when nothing moves on the screen.
+4. **The other tools a developer types on the first evening,** now that uv runs, and a ready uv to download.
 
 ## Then
 
-5. **Sending the work home.** Each patch belongs to somebody: Wayland, wlroots, GTK, PipeWire, WirePlumber, waypipe, FreeRDP, tinc, the Hurd. The small repairs first, because nobody has to discuss them: -1 is not a length, process 1 may be its own parent,
+5. **Sending the work home.** Each patch belongs to somebody: Wayland, wlroots, GTK, PipeWire, WirePlumber, waypipe, FreeRDP, tinc, uv, two Rust libraries, the Hurd. The small repairs first, because nobody has to discuss them: -1 is not a length, process 1 may be its own parent,
    a file handle is rounded up. Each project has its own rules, and a person will send and defend each patch.
 6. **The Linux calls into the C library,** if its developers want them there.
 7. **Several processors,** without losing the disk.

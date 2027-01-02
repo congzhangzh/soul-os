@@ -2,5 +2,6 @@
 # Starts a tinc network at every boot of the Hurd. Copy it to /etc/boot.d/tinc-NETNAME (run by /etc/rc.local; no dot in the name),
 # put the network's name here, and make it executable. It needs a finished configuration in /etc/tinc/NETNAME, with its tinc-up.
 net=NETNAME
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin      # at boot it lacks /usr/local, and tinc-up does not find hurd-route
 mkdir -p /var/run /var/log
 ( sleep 3; exec /usr/local/sbin/tincd -n "$net" --logfile="/var/log/tinc.$net.log" ) > "/var/log/tinc.$net.boot.log" 2>&1 < /dev/null &

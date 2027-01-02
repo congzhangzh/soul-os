@@ -1,0 +1,89 @@
+cap-primitives: file times are st_mtim.tv_sec on the Hurd; it has no O_PATH and no O_RSYNC in Rust's libc
+
+Applies to: cap-primitives 4.0.3.
+
+--- a/src/rustix/fs/metadata_ext.rs
++++ b/src/rustix/fs/metadata_ext.rs
+@@ -92,6 +92,18 @@
+     #[inline]
+     #[allow(unused_comparisons)] // NB: rust-lang/rust#115823 requires this here instead of on `st_dev` processing below
+     pub(crate) fn from_rustix(stat: Stat) -> Metadata {
++        #[cfg(target_os = "hurd")]
++        let (st_atime, st_atime_nsec) = (stat.st_atim.tv_sec, stat.st_atim.tv_nsec);
++        #[cfg(not(any(target_os = "hurd", target_os = "wasi")))]
++        let (st_atime, st_atime_nsec) = (stat.st_atime, stat.st_atime_nsec);
++        #[cfg(target_os = "hurd")]
++        let (st_mtime, st_mtime_nsec) = (stat.st_mtim.tv_sec, stat.st_mtim.tv_nsec);
++        #[cfg(not(any(target_os = "hurd", target_os = "wasi")))]
++        let (st_mtime, st_mtime_nsec) = (stat.st_mtime, stat.st_mtime_nsec);
++        #[cfg(target_os = "hurd")]
++        let (st_ctime, st_ctime_nsec) = (stat.st_ctim.tv_sec, stat.st_ctim.tv_nsec);
++        #[cfg(not(any(target_os = "hurd", target_os = "wasi")))]
++        let (st_ctime, st_ctime_nsec) = (stat.st_ctime, stat.st_ctime_nsec);
+         Metadata {
+             file_type: ImplFileTypeExt::from_raw_mode(stat.st_mode as RawMode),
+             len: u64::try_from(stat.st_size).unwrap(),
+@@ -102,13 +114,13 @@
+ 
+             #[cfg(not(target_os = "wasi"))]
+             modified: system_time_from_rustix(
+-                stat.st_mtime.try_into().unwrap(),
+-                stat.st_mtime_nsec as _,
++                st_mtime.try_into().unwrap(),
++                st_mtime_nsec as _,
+             ),
+             #[cfg(not(target_os = "wasi"))]
+             accessed: system_time_from_rustix(
+-                stat.st_atime.try_into().unwrap(),
+-                stat.st_atime_nsec as _,
++                st_atime.try_into().unwrap(),
++                st_atime_nsec as _,
+             ),
+ 
+             #[cfg(target_os = "wasi")]
+@@ -172,17 +184,17 @@
+                 #[cfg(not(target_os = "wasi"))]
+                 size: u64::try_from(stat.st_size).unwrap(),
+                 #[cfg(not(target_os = "wasi"))]
+-                atime: i64::try_from(stat.st_atime).unwrap(),
++                atime: i64::try_from(st_atime).unwrap(),
+                 #[cfg(not(target_os = "wasi"))]
+-                atime_nsec: stat.st_atime_nsec as _,
++                atime_nsec: st_atime_nsec as _,
+                 #[cfg(not(target_os = "wasi"))]
+-                mtime: i64::try_from(stat.st_mtime).unwrap(),
++                mtime: i64::try_from(st_mtime).unwrap(),
+                 #[cfg(not(target_os = "wasi"))]
+-                mtime_nsec: stat.st_mtime_nsec as _,
++                mtime_nsec: st_mtime_nsec as _,
+                 #[cfg(not(target_os = "wasi"))]
+-                ctime: i64::try_from(stat.st_ctime).unwrap(),
++                ctime: i64::try_from(st_ctime).unwrap(),
+                 #[cfg(not(target_os = "wasi"))]
+-                ctime_nsec: stat.st_ctime_nsec as _,
++                ctime_nsec: st_ctime_nsec as _,
+                 #[cfg(not(target_os = "wasi"))]
+                 blksize: u64::try_from(stat.st_blksize).unwrap(),
+                 #[cfg(not(target_os = "wasi"))]
+--- a/src/rustix/fs/oflags.rs
++++ b/src/rustix/fs/oflags.rs
+@@ -31,7 +31,8 @@
+         target_os = "watchos",
+         target_os = "visionos",
+         target_os = "freebsd",
+-        target_os = "fuchsia"
++        target_os = "fuchsia",
++        target_os = "hurd"
+     )))]
+     if options.rsync {
+         oflags |= OFlags::RSYNC;
+--- a/src/rustix/fs/dir_utils.rs
++++ b/src/rustix/fs/dir_utils.rs
+@@ -135,6 +135,7 @@
+ 
+     #[cfg(any(
+         target_os = "dragonfly",
++        target_os = "hurd",
+         target_os = "ios",
+         target_os = "macos",
+         target_os = "tvos",
