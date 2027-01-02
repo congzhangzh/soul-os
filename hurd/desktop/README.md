@@ -24,4 +24,4 @@ your desktop, `soul-screen start`, `stop`, `state` for the one on the screen.
 | `build.sh` | builds all of them in a fresh Hurd and packs them: `hurd-desktop.tar.xz` |
 | `soul-screen` | starts and stops the desktop on the machine's own screen |
 
-**Sound** is on the disk, but off: it is still being tested. How it all works: [the book](../../docs/hurd-book/03-how-it-works.md).
+**Sound** is on the disk, but off: it is still being tested. `SOUND=1 ./desktop.sh` turns it on, but the machine can stand still with it: not with files you need. How it all works: [the book](../../docs/hurd-book/03-how-it-works.md).
