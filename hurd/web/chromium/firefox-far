@@ -1,0 +1,12 @@
+#!/bin/bash
+# Firefox for a screen that is far away: in a Wayland window, drawn by the processor, fewer moving pictures
+p=$HOME/.mozilla/far; mkdir -p "$p"; [ -e "$p/user.js" ] || cat > "$p/user.js" <<'J'
+user_pref("gfx.webrender.software", true);
+user_pref("general.smoothScroll", false);
+user_pref("ui.prefersReducedMotion", 1);
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+J
+export MOZ_ENABLE_WAYLAND=1 GDK_BACKEND=wayland LIBGL_ALWAYS_SOFTWARE=1
+exec dbus-run-session -- firefox-esr --profile "$p" "$@"

@@ -47,8 +47,8 @@ sed -i 's/\(^\| \)e2fsprogs\( \|$\)/ /' $T/debootstrap/base
 mv $T/usr/libexec/runsystem $T/usr/libexec/runsystem.real; install -m 755 /start/first-start $T/usr/libexec/runsystem
 
 say "3/4 the disk"
-# -j: with a journal the disk repairs itself after a crash, and files are made and deleted many times quicker (../speed/README.md)
-mke2fs -q -t ext2 -j -o hurd -O ^resize_inode,^dir_index,^large_file -I 128 -b 4096 -L hurd -d $T /root/fs.raw $((SIZE - 1))M
+# no journal (-j): with it and the faster clock about half of the new machines stood still in their first start
+mke2fs -q -t ext2 -o hurd -O ^resize_inode,^dir_index,^large_file -I 128 -b 4096 -L hurd -d $T /root/fs.raw $((SIZE - 1))M
 grub-mkimage -O i386-pc -o /root/core.img -p '(hd0,msdos1)/boot/grub' biosdisk part_msdos ext2 normal multiboot configfile serial terminal gzio echo
 /start/put-grub /root/fs.raw /root/core.img /root/disk.raw "$SIZE"; rm /root/fs.raw
 
