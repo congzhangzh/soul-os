@@ -1,0 +1,294 @@
+From 3c45ba8953b84fe8922c7689724d2767969e22b5 Mon Sep 17 00:00:00 2001
+From: Cong Zhang <13283869+congzhangzh@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 19:59:23 -0500
+Subject: [PATCH 2/2] clock: Read the time from the processor's counter, not
+ from the HPET
+
+The time between two ticks came from the HPET.  Under KVM each read of it
+leaves the virtual machine for QEMU.  The kernel was asked for the time in
+6.6 us, of which the message is 0.2 us.  libpipe asks at each read and
+write, and so do poll and the start of a thread, so they paid several times.
+
+Use the time stamp counter, measured against the PIT at boot.  Each tick
+starts it afresh, so it needs to be good for one tick only.  With several
+processors use it only if it is invariant, else stay with the HPET.
+
+On a virtual machine with one processor, in microseconds, before and after:
+clock_gettime 6.7 and 0.19, a byte through a pipe 21.6 and 3.8, poll 24 and
+4.7, a byte to another program and back 43.7 and 8.6, fork 168 and 119.
+---
+ i386/i386/apic.c        | 116 ++++++++++++++++++++++++++++++++++++++--
+ i386/i386/apic.h        |   1 +
+ i386/i386at/model_dep.c |   3 ++
+ kern/mach_clock.c       |  16 +++---
+ kern/mach_clock.h       |   4 +-
+ xen/time.c              |   6 +--
+ 6 files changed, 128 insertions(+), 18 deletions(-)
+
+diff --git a/i386/i386/apic.c b/i386/i386/apic.c
+index b303d79..5264c3b 100644
+--- a/i386/i386/apic.c
++++ b/i386/i386/apic.c
+@@ -20,11 +20,17 @@
+ 
+ #include <i386/apic.h>
+ #include <i386/cpu.h>
++#include <i386/locore.h>
++#include <i386/pit.h>
++#include <i386/proc_reg.h>
++#include <i386/spl.h>
+ #include <i386at/idt.h>
+ #include <string.h>
+ #include <vm/vm_kern.h>
+ #include <kern/printf.h>
+ #include <kern/kalloc.h>
++#include <kern/mach_clock.h>
++#include <kern/smp.h>
+ 
+ /*
+  * Period of HPET timer in nanoseconds
+@@ -499,11 +505,97 @@ hpet_mdelay(uint32_t ms)
+     hpet_udelay(ms * 1000);
+ }
+ 
++/*
++ * The high precision clock: what the time is between two clock interrupts.
++ *
++ * It is the processor's time stamp counter if possible.  The HPET is outside
++ * the processor and slow to read, above all in a virtual machine, which has to
++ * be left for it: 6 us were measured there, and 0.02 us for the former.
++ */
++
++/* Nanoseconds per count of the time stamp counter, times 2^24.
++   0 if we use the HPET.  */
++static uint64_t tsc_mult;
++
++static inline uint64_t
++tsc_read(void)
++{
++    uint32_t lo, hi;
++
++#ifdef __x86_64__
++    /* Do not let the processor read it ahead of time */
++    asm volatile("lfence; rdtsc" : "=a" (lo), "=d" (hi));
++#else
++    asm volatile("rdtsc" : "=a" (lo), "=d" (hi));
++#endif
++    return ((uint64_t) hi << 32) | lo;
++}
++
++#if NCPUS > 1
++/* Whether it counts at the same rate in all states of the processor */
++static boolean_t
++tsc_is_invariant(void)
++{
++    unsigned int eax, ebx, ecx, edx;
++
++    eax = 0x80000000;
++    ecx = 0;
++    cpuid(eax, ebx, ecx, edx);
++    if (eax < 0x80000007)
++        return FALSE;
++    eax = 0x80000007;
++    ecx = 0;
++    cpuid(eax, ebx, ecx, edx);
++    return (edx & (1 << 8)) != 0;
++}
++#endif
++
++#define TSC_CALIBRATION_USEC	10000
++
++void
++hpclock_init(void)
++{
++    uint64_t start, count, best = 0;
++    unsigned long flags;
++    int i;
++
++    if (!CPU_HAS_FEATURE(CPU_FEATURE_TSC))
++        return;
++#if NCPUS > 1
++    /* One processor sets the clock and another one reads it, so their
++     * counters have to agree.  With a single one, even a counter that
++     * changes its rate is good enough: each tick starts it afresh. */
++    if (smp_get_numcpus() > 1 && !tsc_is_invariant())
++        return;
++#endif
++
++    /* Being interrupted (by a hypervisor) makes it longer, never shorter */
++    for (i = 0; i < 3; i++) {
++        flags = sploff();
++        pit_prepare_sleep(TSC_CALIBRATION_USEC);
++        start = tsc_read();
++        pit_sleep();
++        count = tsc_read() - start;
++        splon(flags);
++        if (best == 0 || count < best)
++            best = count;
++    }
++    if (best < TSC_CALIBRATION_USEC)
++        /* Slower than 1 MHz?  */
++        return;
++
++    tsc_mult = ((uint64_t) TSC_CALIBRATION_USEC * NSEC_PER_USEC << 24) / best;
++    printf("Time stamp counter: %u kHz\n",
++           (unsigned int) (best / (TSC_CALIBRATION_USEC / 1000)));
++}
++
+ /* This function is called in clock_interrupt(), so it's possible to be called
+-   when HPET is not available.  */
+-uint32_t
++   when no clock is available.  */
++uint64_t
+ hpclock_read_counter(void)
+ {
++    if (tsc_mult)
++        return tsc_read();
+ #ifdef APIC
+     if (hpet_addr)
+         return HPET32(HPET_COUNTER);
+@@ -511,8 +603,24 @@ hpclock_read_counter(void)
+     return 0;
+ }
+ 
++/* The nanoseconds from one value of the counter to a later one.  Exact for a
++   few clock ticks only, and a second for anything longer than that.  */
+ uint32_t
+-hpclock_get_counter_period_nsec(void)
++hpclock_nsec_between(uint64_t from, uint64_t to)
+ {
+-    return hpet_period_nsec;
++    uint64_t count;
++
++    if (tsc_mult) {
++        if (to < from)
++            /* Another processor's counter, a bit behind */
++            return 0;
++        count = to - from;
++        if (count >> 30)
++            return 1000000000;
++        return (count * tsc_mult) >> 24;
++    }
++
++    /* 32 bits that wrap around */
++    count = (uint64_t) (uint32_t) (to - from) * hpet_period_nsec;
++    return count > 1000000000 ? 1000000000 : count;
+ }
+diff --git a/i386/i386/apic.h b/i386/i386/apic.h
+index 781a2d9..7ba1d4f 100644
+--- a/i386/i386/apic.h
++++ b/i386/i386/apic.h
+@@ -272,6 +272,7 @@ void ioapic_toggle(unsigned int pin, unsigned int mask);
+ void ioapic_configure(void);
+ 
+ void hpet_init(void);
++void hpclock_init(void);
+ void hpet_udelay(uint32_t us);
+ void hpet_mdelay(uint32_t ms);
+ 
+diff --git a/i386/i386at/model_dep.c b/i386/i386at/model_dep.c
+index 915c593..cc593ed 100644
+--- a/i386/i386at/model_dep.c
++++ b/i386/i386at/model_dep.c
+@@ -249,6 +249,9 @@ void machine_init(void)
+ 	 */
+ 	hpet_init();
+ #endif
++#ifndef MACH_HYP
++	hpclock_init();
++#endif
+ }
+ 
+ /* Conserve power on processor CPU.  */
+diff --git a/kern/mach_clock.c b/kern/mach_clock.c
+index 861b953..719e634 100644
+--- a/kern/mach_clock.c
++++ b/kern/mach_clock.c
+@@ -113,13 +113,12 @@ timeout_data_t	timeout_timers[NTIMERS] = {0};
+  * accuracy of the functions used for getting time (e.g. host_get_time64()).
+  * The counter of the clock is read once in every clock interrupt.  When any
+  * of the functions used for getting time is called, the counter is read again
+- * and the difference between these two read is multiplied by the counter
+- * period and added to the read value from time or uptime to get a more
+- * accurate time read.  */
++ * and the time between these two reads is added to the read value from time or
++ * uptime to get a more accurate time read.  */
+ #if NCPUS > 1
+ #warning This needs fixing
+ #endif
+-uint32_t	last_hpc_read = 0;
++uint64_t	last_hpc_read = 0;
+ 
+ /*
+  *	This update protocol, with a check value, allows
+@@ -161,7 +160,7 @@ MACRO_END
+ 
+ #define read_mapped_time(time)						\
+ MACRO_BEGIN								\
+-	uint32_t _last_hpc;						\
++	uint64_t _last_hpc;						\
+ 	do {								\
+ 		_last_hpc = last_hpc_read;				\
+ 		(time)->seconds = mtime->time_value.seconds;		\
+@@ -175,7 +174,7 @@ MACRO_END
+ 
+ #define read_mapped_uptime(uptime)					\
+ MACRO_BEGIN								\
+-	uint32_t _last_hpc;						\
++	uint64_t _last_hpc;						\
+ 	do {								\
+ 		_last_hpc = last_hpc_read;				\
+ 		(uptime)->seconds = mtime->uptime_value.seconds;	\
+@@ -526,11 +525,10 @@ clock_boottime_update(const struct time_value64 *new_time)
+  * Add the time value since last clock interrupt in nanosecond.
+  */
+ static void
+-time_value64_add_hpc(time_value64_t *value, uint32_t last_hpc)
++time_value64_add_hpc(time_value64_t *value, uint64_t last_hpc)
+ {
+-	uint32_t now = hpclock_read_counter();
+ 	/* Time since last clock interrupt in nanosecond.  */
+-	int64_t ns = (now - last_hpc) * hpclock_get_counter_period_nsec();
++	int64_t ns = hpclock_nsec_between(last_hpc, hpclock_read_counter());
+ 
+ 	/* Limit the value of ns under the period of a clock interrupt.  */
+ 	if (ns >= tick * 1000 + tick_error)
+diff --git a/kern/mach_clock.h b/kern/mach_clock.h
+index a3ec667..70ed239 100644
+--- a/kern/mach_clock.h
++++ b/kern/mach_clock.h
+@@ -110,7 +110,7 @@ extern int timeopen(dev_t dev, int flag, io_req_t ior);
+ extern void timeclose(dev_t dev, int flag);
+ 
+ /* For high-precision clocks.  */
+-extern uint32_t hpclock_read_counter(void);
+-extern uint32_t hpclock_get_counter_period_nsec(void);
++extern uint64_t hpclock_read_counter(void);
++extern uint32_t hpclock_nsec_between(uint64_t from, uint64_t to);
+ 
+ #endif /* _KERN_MACH_CLOCK_H_ */
+diff --git a/xen/time.c b/xen/time.c
+index 2cdfbfd..6bb6bf7 100644
+--- a/xen/time.c
++++ b/xen/time.c
+@@ -144,14 +144,14 @@ clkstart(void)
+ 	hyp_do_set_timer_op(hyp_get_stime() + 1000000000 / hz);
+ }
+ 
+-uint32_t
++uint64_t
+ hpclock_read_counter(void)
+ {
+ 	return hyp_get_stime();
+ }
+ 
+ uint32_t
+-hpclock_get_counter_period_nsec(void)
++hpclock_nsec_between(uint64_t from, uint64_t to)
+ {
+-	return 1;
++	return to - from > 1000000000 ? 1000000000 : to - from;
+ }
+-- 
+2.53.0
+
