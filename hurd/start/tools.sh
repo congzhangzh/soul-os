@@ -23,7 +23,7 @@ if [ -z "${IN_TOOLS:-}" ]; then
     "$ENGINE" image inspect hurd-start > /dev/null 2>&1 || "$ENGINE" build --network host -t hurd-start -f "$here/Containerfile" "$here"
     tty=(); [ ! -t 0 ] || tty=(-it)
     exec "$ENGINE" run --rm "${tty[@]}" "${kvm[@]}" --network host --name "hurd-start-$(basename "$0" .sh)" -e IN_TOOLS=1 -e SNAPSHOT="$SNAPSHOT" -e OWNER="$(id -u):$(id -g)" \
-        -e SIZE="${SIZE:-}" -e MEM="${MEM:-}" -e PORT="${PORT:-}" -e KERNEL="${KERNEL:-}" -e PATIENCE="${PATIENCE:-}" -e APT_PROXY="${APT_PROXY:-}" -e VNC="${VNC:-}" -e RDP="${RDP:-}" -e PASSWORD="${PASSWORD:-}" -e PUBLIC="${PUBLIC:-}" -e SOUND="${SOUND:-}" -v "$here:/start:ro" -v "$OUT:/out" hurd-start "/start/$(basename "$0")" "$@"
+        -e SIZE="${SIZE:-}" -e MEM="${MEM:-}" -e PORT="${PORT:-}" -e KERNEL="${KERNEL:-}" -e PATIENCE="${PATIENCE:-}" -e APT_PROXY="${APT_PROXY:-}" -e VNC="${VNC:-}" -e RDP="${RDP:-}" -e PASSWORD="${PASSWORD:-}" -e PUBLIC="${PUBLIC:-}" -v "$here:/start:ro" -v "$OUT:/out" hurd-start "/start/$(basename "$0")" "$@"
 fi
 [ -z "${APT_PROXY:-}" ] || export http_proxy=$APT_PROXY
 OUT=/out; SIZE=${SIZE:-8192}; MEM=${MEM:-2G}; PORT=${PORT:-2226}; T=/root/tree
