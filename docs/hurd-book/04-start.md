@@ -51,6 +51,20 @@ sleeps of a millisecond took 20 seconds. With Debian's patch added to ours they 
 
 Also open: the whole system cannot live on NFS yet. Shared libraries need `mmap`, which the client does not have.
 
+## And the desktop
+
+A login is for people who like a login. `desktop.sh` takes a copy of way 1's disk and adds [Soul Desktop](https://github.com/congzhangzh/soul-desktop): then the machine shows a screen, a dock and a terminal, and one looks at it with a VNC viewer.
+
+![A terminal on the Hurd, in Soul Desktop](../../hurd/desktop/desktop.png)
+
+- **What comes from where:** 129 packages from Debian, and one archive of 8 MB with the parts that Debian does not have in the form we need: Wayland, the library that draws the windows (wlroots), GTK, a terminal, and the desktop. Each is listed
+  with its version, its sum, our patch and its licence, and a script builds all of them in a fresh Hurd.
+- **Time:** the archive is built in a quarter of an hour on one processor. Adding the desktop to a disk takes 2 minutes when the packages are there already; the login then answers after 16 seconds, and the desktop is there some seconds later.
+- **Proof:** the test starts the disk, sees the two halves of the desktop run, and takes a picture of the screen. By hand, over VNC: a click opens the terminal, and what one types arrives.
+- **Two things that only a fresh machine showed.** The disk has no `xz`, so the archive could not be opened there; on the machine that built it, `xz` was of course installed. And a script that asks each program for its libraries stopped
+  in silence at the first file that is not a program.
+- **The limits:** it runs as the administrator, because only that account may reach the screen. No sound, no remote desktop and no web browser in it yet. The menu's *Preferences* does nothing, for there is no program to open a file with.
+
 ## Way 4: a menu entry
 
 netboot.xyz [27] is a boot menu that loads systems over the network, and it takes entries of one's own. The Hurd's kernel needs to be given several files with arguments, in a form that the loader below the menu (iPXE [28])

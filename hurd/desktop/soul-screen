@@ -1,0 +1,13 @@
+#!/bin/bash
+# soul-screen start|stop|state: Soul Desktop on the machine's own screen, as root (only root may reach the card). What it says: /var/log/soul-screen.log
+export XDG_RUNTIME_DIR=/run/soul-screen LD_LIBRARY_PATH=/usr/local/lib GI_TYPELIB_PATH=/usr/local/lib/girepository-1.0 XDG_DATA_DIRS=/usr/local/share:/usr/share
+export LC_ALL=C.UTF-8 HOME=/root PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+pid=$XDG_RUNTIME_DIR/soul/pid
+runs() { [ -s $pid ] && kill -0 "$(cat $pid)" 2>/dev/null; }
+case ${1:-} in
+start) ! runs || exit 0; rm -rf $XDG_RUNTIME_DIR; mkdir -p -m 700 $XDG_RUNTIME_DIR; cd /root || exit 1
+       setsid bash /opt/soul/soul hurd > /var/log/soul-screen.log 2>&1 < /dev/null & ;;
+stop)  ! runs || bash /opt/soul/soul stop ;;
+state) if runs; then echo "the desktop runs"; else echo "the desktop does not run"; exit 1; fi ;;
+*)     sed -n '2s/^# //p' "$0"; exit 2 ;;
+esac

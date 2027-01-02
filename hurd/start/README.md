@@ -16,6 +16,8 @@ After 1 or 2, start the machine and log in, with the key that the scripts made (
 ssh -i out/key -p 2226 root@127.0.0.1
 ```
 
+With the desktop: `./desktop.sh` after way 1, then `./run.sh desktop` and a VNC viewer on 127.0.0.1:5900 ([more](../desktop/README.md)).
+
 **State (2 January 2027):** 1, 2 and 3 are proved from nothing to a login; 4 was seen up to the installer. [More](../../docs/hurd-book/04-start.md)
 
 Two files that Debian does not have yet come from this repository's [release](https://github.com/congzhangzh/soul-os/releases/tag/hurd-parts-20270102.2). Way 1 gets a kernel with a faster clock (the second entry of the boot menu is Debian's own; `KERNEL=debian` leaves ours out). Way 3 runs on the same kernel and gets a repaired NFS client.

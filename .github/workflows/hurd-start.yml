@@ -3,9 +3,9 @@ name: hurd-start
 on:
   push:
     branches: [main]
-    paths: [hurd/start/**, .github/workflows/hurd-start.yml]
+    paths: [hurd/start/**, hurd/desktop/**, .github/workflows/hurd-start.yml]
   pull_request:
-    paths: [hurd/start/**, .github/workflows/hurd-start.yml]
+    paths: [hurd/start/**, hurd/desktop/**, .github/workflows/hurd-start.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,8 +40,12 @@ jobs:
         run: CUT=1 ./test.sh debootstrap ./run.sh debootstrap && ./test.sh debootstrap ./run.sh debootstrap
       - name: Way 3, no disk, the login
         run: ./test.sh net ./3-nfs.sh
+      - name: The desktop on a copy of way 1's disk, and a picture of it
+        run: ./desktop.sh && ./test.sh desktop ./run.sh desktop
       - if: always()
         uses: actions/upload-artifact@v6
         with:
           name: logs
-          path: hurd/start/out/*.log
+          path: |
+            hurd/start/out/*.log
+            hurd/start/out/*.png

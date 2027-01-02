@@ -1,7 +1,7 @@
 #!/bin/bash
 # test.sh NAME COMMAND...: starts a machine with COMMAND, logs in by ssh, looks around, and ends it.  PATIENCE=seconds until the login (300)
 #   CUT=1: ends the machine in the middle of its work, as when the power goes; the next test wants it back by itself, with the file it had saved
-#   ./test.sh debootstrap ./run.sh debootstrap      ./test.sh installer ./run.sh installer      ./test.sh net ./3-nfs.sh
+#   ./test.sh debootstrap ./run.sh debootstrap      ./test.sh installer ./run.sh installer      ./test.sh net ./3-nfs.sh      ./test.sh desktop ./run.sh desktop
 set -uo pipefail; cd "$(dirname "$0")"; out=${OUT:-out}; name=$1; command=$2; shift; port=${PORT:-2226}
 "$@" > "$out/$name.test.log" 2>&1 < /dev/null & run=$!
 in_hurd() { LC_ALL=C ssh -i "$out/key" -p "$port" -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "$@"; }
@@ -29,5 +29,13 @@ if [ -n "${CUT:-}" ] && [ $ok = 0 ]; then      # files saved with sync, then tho
         nohup sh -c "i=0; while :; do i=\$((i + 1)); mkdir /root/busy/\$i; echo \$i > /root/busy/\$i/a; echo \$i > /root/busy/\$i/b; rm /root/busy/\$i/a; done" > /dev/null 2>&1 < /dev/null &
         sleep 8; n=$(ls /root/busy | wc -l); echo "cut off while it makes files, $n folders so far"; [ "$n" -gt 20 ]'; ok=$?
     cut=1; touch "$out/$name.cut"
+fi
+# the desktop: its two halves run, and the machine's screen shows more than a black field; the picture stays in OUT
+if [ "$name" = desktop ] && [ $ok = 0 ]; then
+    for _ in $(seq 60); do in_hurd 'soul-screen state > /dev/null && pgrep -f /opt/soul/dock.py > /dev/null' && break; sleep 2; done; sleep 10
+    in_hurd 'soul-screen state && pgrep -f /opt/soul/dock.py > /dev/null && echo "the dock runs"'; ok=$?
+    [ $ok = 0 ] || in_hurd 'tail -20 /var/log/soul-screen.log'
+    for e in ${ENGINE:-docker podman}; do "$e" exec "hurd-start-$(basename "$command" .sh)" sh -c "echo 'screendump /out/desktop.png -f png' | socat - unix:/out/desktop.monitor" > /dev/null 2>&1 && break; done; sleep 2
+    size=$(stat -c %s "$out/desktop.png" 2>/dev/null || echo 0); echo "the picture of the screen: $out/desktop.png, $size bytes"; [ "$size" -gt 20000 ] || ok=1
 fi
 [ $ok = 0 ] && echo "ok: $name"; exit $ok
