@@ -7,6 +7,7 @@ PipeWire, the desktop portals and Chromium. It uses the Linux kernel of the comp
 
 **On the Hurd:** Soul Desktop runs in a virtual machine, on the machine's own screen: [hurd/](hurd/README.md).
 Start a Hurd of your own with one command: [hurd/start/](hurd/start/README.md). How all of it was made, and what comes next: [the book](docs/hurd-book/README.md).
+What each batch of releases changes, as a story for users and a report for engineers: [batch by batch](docs/batches/README.md).
 
 ```
 docker compose up -d --build
@@ -25,3 +26,13 @@ Only this computer can reach it (127.0.0.1:6080). Another port: `SOUL_OS_PORT=60
 - **No sound in your browser:** programs can play, but this way of watching carries the picture only.
 - **It draws in software**, without the graphics card.
 - If the build finds no servers (Docker's own network without a name service), put `SOUL_OS_BUILD_NETWORK=host` in `.env`.
+
+## Licence
+
+Soul OS is under the [Apache License 2.0](LICENSE), as Soul Desktop is. Two things are not:
+
+- **Patches** (`hurd/patches/`, `hurd/uv/` where it changes other projects): each is under the licence of the project that it changes, for example GPL for GNU Mach and the Hurd, LGPL for GTK, MIT for
+  wlroots and Wayland.
+- **Files that name another licence in their first lines:** `hurd/net/hurd-route.c` (GPL, version 2 or later).
+
+What the scripts download stays under its own licence. The desktop's archive carries those texts in `/usr/local/share/doc/hurd-desktop`.
