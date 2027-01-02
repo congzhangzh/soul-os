@@ -18,7 +18,7 @@ ssh -i out/key -p 2226 root@127.0.0.1
 
 **State (2 January 2027):** 1, 2 and 3 are proved from nothing to a login; 4 was seen up to the installer. [More](../../docs/hurd-book/04-start.md)
 
-Two files that Debian does not have yet come from this repository's [release](https://github.com/congzhangzh/soul-os/releases/tag/hurd-parts-20270102.1). Way 1 gets a kernel with a faster clock (the second entry of the boot menu is Debian's own; `KERNEL=debian` leaves ours out). Way 3 runs on the same kernel and gets a repaired NFS client.
+Two files that Debian does not have yet come from this repository's [release](https://github.com/congzhangzh/soul-os/releases/tag/hurd-parts-20270102.2). Way 1 gets a kernel with a faster clock (the second entry of the boot menu is Debian's own; `KERNEL=debian` leaves ours out). Way 3 runs on the same kernel and gets a repaired NFS client.
 
 The disk of way 1 has a journal: a machine that is killed in the middle of its work repairs its disk by itself at the next start. Without one the start often stops and waits for a person ([why, and what the journal costs](../speed/README.md)).
 

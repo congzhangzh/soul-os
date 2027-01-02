@@ -30,7 +30,7 @@ ENGINE_ROOTLESS=no; [ "$(awk '{print $3; exit}' /proc/self/uid_map)" = 429496729
 accel() { if [ -w /dev/kvm ]; then echo "-accel kvm -cpu host"; else echo "-accel tcg,thread=multi"; fi; }
 
 # part NAME SHA256: what Debian does not have yet, built from this repository (hurd/speed/build-gnumach.sh, hurd/net/build.sh nfs); prints the file
-PARTS=https://github.com/congzhangzh/soul-os/releases/download/hurd-parts-20270102.1
+PARTS=https://github.com/congzhangzh/soul-os/releases/download/hurd-parts-20270102.2
 part() {
     local f=$OUT/parts/$1; mkdir -p $OUT/parts
     [ -e "$f" ] || { curl -fsSL --retry 8 --retry-all-errors -o "$f.new" "$PARTS/$1" && mv "$f.new" "$f"; } || { echo "could not fetch $PARTS/$1" >&2; return 1; }
