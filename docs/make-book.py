@@ -15,7 +15,7 @@ from markdown_it import MarkdownIt
 
 ROOT = Path(__file__).resolve().parent.parent
 HOME = "https://github.com/congzhangzh/soul-os"
-DAYS = ["2027-01-02", "2027-01-02-desktop", "2027-01-02-account", "2027-01-02-screen"]      # oldest first, as one reads; a new batch goes at the end
+DAYS = ["2027-01-02", "2027-01-02-desktop", "2027-01-02-account", "2027-01-02-screen", "2027-01-02-live"]      # oldest first, as one reads; a new batch goes at the end
 # the chapters keep their own numbers, because the texts name them; the parts put them in order
 FIRST = ["hurd-book/README.md", "hurd-book/01-past.md"]
 PARTS = [
