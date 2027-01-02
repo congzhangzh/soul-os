@@ -9,6 +9,7 @@ What the system costs, and the repairs. The story with the reasons is chapter 6 
 | `filebench.c` | what each step with files costs: create, close, delete, link, rename, folders; give it an empty folder |
 | `mono.c` | reads the clock without a break: does it ever go back |
 | `sound-blocks.sh` | PipeWire with blocks of 1024 down to 128 frames: does each sample come back |
+| `signal-read.c` | does a program still get its data when a signal comes while it waits |
 | `build-gnumach.sh` | GNU Mach with our patches, built on Linux in half a minute (`up` for one processor, `smp` for several) |
 
 ## Repair 1: the clock (two patches for GNU Mach, on upstream's 3f85993 of 2026-12-30)
@@ -74,6 +75,9 @@ The counter is measured once, at the start; only the time since the last tick, 1
 **A third patch** belongs to this kernel: `../patches/gnumach-3-memory-disk.patch`, from Debian's own package (by Jérémie Koenig). Upstream does not have it, and
 without it our kernel could not start from a disk in memory, as way 3 of [`../start`](../start) does. With it, a machine without a disk logs in after 23 s, and 1000
 sleeps of 1 ms take 2 s there instead of 20.
+
+**A fourth patch** has nothing to do with speed: `../patches/gnumach-4-amx.patch` leaves the registers of AMX switched off. Without it, on new Intel processors, a shell
+loses the output of its commands now and then. The story: [chapter 3](../../docs/hurd-book/03-how-it-works.md), section 3.9.
 
 ## Repair 2: files (a journal, or one patch for ext2fs)
 

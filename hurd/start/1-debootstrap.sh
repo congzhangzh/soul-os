@@ -31,7 +31,7 @@ for d in $T/var/cache/apt/archives/gnumach-image-1.*.deb; do dpkg-deb --fsys-tar
 kernel=$(cd $T/boot; ls gnumach-*.gz)
 mkdir -p $T/boot/grub $T/root/.ssh; boot_head 2 > $T/boot/grub/grub.cfg
 if [ "${KERNEL:-}" != debian ]; then
-    k=$(part gnumach-soul.gz e3bf4b377d3e61b5e24122019ab89855325419d6f0b574cf70ad3fc126197b01); cp "$k" $T/boot/gnumach-soul.gz
+    k=$(part gnumach-soul.gz 229a5a6b979ca23f695592b9eff370fe8b3279cd0355117a9c5c15ec886bb114); cp "$k" $T/boot/gnumach-soul.gz
     boot_entry "Debian GNU/Hurd, kernel with the faster clock" /boot/gnumach-soul.gz part:1:device:wd0 >> $T/boot/grub/grub.cfg
 fi
 boot_entry "Debian GNU/Hurd" "/boot/$kernel" part:1:device:wd0 >> $T/boot/grub/grub.cfg

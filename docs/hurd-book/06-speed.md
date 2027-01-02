@@ -136,7 +136,7 @@ the test found it 117 times in 540,000.
 | 3 | pipes, local sockets, poll | five times as quick, without touching them |
 | 4 | creating files | a journal does it, but with one new systems can stand still; taken back until the repair is tested |
 | 5 | asking about files, reading small pieces | being studied: 13 and 11 times macOS, and a journal adds to it. Each message is 10 to 20 % quicker with a patch. Next: no new mapping of the file for each small read, and fewer messages for a question |
-| 6 | drawing and compressing the picture on several processors | open. The kernel for several processors is not stable (section 3.9). The largest gain left for a remote desktop |
+| 6 | drawing and compressing the picture on several processors | open. The kernel for several processors is not stable (section 3.10). The largest gain left for a remote desktop |
 
 What will stay: a read through a file server costs messages and a change from one program to another, and macOS's does not. That difference is the price of a design in which a broken file system is a broken program, not a dead machine.
 

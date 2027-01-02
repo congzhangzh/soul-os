@@ -169,7 +169,29 @@ that address, answered by it, and the answer was lost. Only callers from the VPN
 
 **Stops at.** No `mmap` over NFS: no shared library can be loaded from there, and git cannot work in it.
 
-## 3.9 What did not work
+## 3.9 A command that says nothing
+
+**Seen.** After about one start in fifteen on GitHub's machines, the remote desktop was missing. On our own computer: never, in more than a hundred starts. The start script had asked for the number of a user's group, `$(id -g soul)`, and had got
+an empty answer. No error message, and the exit code said that all was well. For some seconds every such question of the script stayed without an answer, and then all was right again.
+
+**Two wrong tracks.** First we blamed the program that was asked, and had the shell look it up itself. The next count, 120 starts, showed the same fault. Then we looked at the signal that tells a shell "your child has ended": does it
+destroy a read that is under way? A test said no, 1200 times. The test was too polite. Its signal handler did nothing, and a real one works.
+
+**The cause** is a box that is too small. A processor has registers for large numbers, and with each generation they grow. The matrix registers of new Intel processors (AMX) bring them to 11 KiB for each program. The Hurd's kernel hands a program's
+registers over in a message with room for 1024 numbers, which is 4 KiB. So there the request always fails. The C library makes it before each signal handler, to put everything back afterwards. When it fails, the library says nothing and takes the
+old set of 1987, without the large registers. After the handler the program goes on with what the handler left in them.
+
+Mostly nobody notices. But the C library keeps a part of each request to a server in such a register. Bash starts one command after another; the signal for the end of the first comes while it waits for the output of the second. The
+library repeats the interrupted request, with rubbish in it. The server refuses. And bash takes every error at this place for "no output".
+
+**The repair** is one line in the kernel: the matrix registers stay switched off. Nothing on the Hurd uses them, and programs ask before they do.
+
+**Proof.** We own no such processor. So we built a kernel that only *claims* to have registers of 11 KiB: 100 of 100 reads with a signal were lost, and the handler had changed the registers 20 times out of 20. The same kernel with the
+repair: none, and none. From the other side, 153 starts on GitHub's machines: 13 of 54 lost output on processors with AMX, none of 99 on the others, among them an Intel without AMX. It was the same with Debian's own kernel.
+
+**What it teaches.** A fault that only some computers show is not a fault of timing until the computers have been compared. And a test has to do what real programs do.
+
+## 3.10 What did not work
 
 - **The kernel for several processors** stopped once in a parallel build (`vm_page_seg_free_to_buddy: Assertion failed`), and the disk needed a repair by hand. We use it only on a machine that may be lost.
   A second time, with six compilers at work, two of them were killed by errors that made no sense in a compiler that runs well elsewhere (an illegal instruction at the first byte of a function), and two minutes later the
