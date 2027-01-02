@@ -1,6 +1,6 @@
 # 6. Speed
 
-State: half. The clock is repaired and tested on a test machine. Files, and several processors, are open.
+State: half. The clock, and creating and deleting files, are repaired and tested on test machines. Reading through the file server, and several processors, are open.
 
 The aim is simple to say: **the desktop should feel as quick as macOS.** macOS is the fair comparison, because it grew from the same root. Its kernel is based on Mach 3.0, as GNU Mach's ancestors are. But Apple links Mach together with
 the file system, the network and everything else into one kernel address space [33]. The Hurd keeps them apart. Where macOS makes a call, the Hurd sends a message. So some numbers can become equal, and some cannot.
@@ -18,7 +18,7 @@ the file system, the network and everything else into one kernel address space [
 | read 64 KB of a file in memory | 13 | 13 | 2.7 | 1.5 | 9 |
 | stat | 6.7 | 6.4 | 0.8 | 0.5 | 13 |
 | open and close a file | 5.6 | 5.5 | 2.0 | 4.3 | 1.3 |
-| **create and delete a file** | 430 | 412 | 37 | 29 | **14** |
+| **create and delete a file** | 421 | **25** | 37 | 29 | 0.9 |
 | **a byte through a pipe** | 22 | **3.6** | 0.8 | 0.4 | 9 |
 | **poll, nothing there** | 25 | **3.6** | 0.4 | 5.6 | 0.6 |
 | **a byte to another program and back** | 44 | **8.3** | 5.5 | 3.3 | 2.6 |
@@ -29,7 +29,8 @@ the file system, the network and everything else into one kernel address space [
 
 *The setting, which matters:* the Hurd is a virtual machine with one processor and KVM, on the same computer as the Linux column. macOS runs on another, newer computer, directly on the hardware. So the last column
 compares two whole systems as a person meets them, not two kernels on equal ground. Times below 0.1 are at the edge of what the test can see. "Before" and "after" are medians of three runs of the same kernel source, built with the same
-options, without and with the two changes described below.
+options, without and with the two changes described below. Creating and deleting a file was not changed by them (412); its 25 comes from the journal, described after them, and `stat` and the reading of 1 byte are then 9.6 and 5.3 instead of the
+numbers in the table.
 
 ## What we believed first, and what was true
 
@@ -41,7 +42,7 @@ chip, and starts the machine again. And nearly everyone asks for the time. The H
 
 *Lesson:* the slowest thing in the table was in none of the lines that looked slow. A known explanation is the best hiding place for a fault.
 
-## Two changes
+## The clock: two changes
 
 **1. A thousand ticks a second instead of a hundred.** A sleep starts somewhere between two ticks and ends at the second one after it. With 100 ticks that makes 20 ms for a wish of 1 ms; on a busy desktop we saw 47. With 1000 ticks it is 2. Every animation,
 cursor and sound buffer waits for that tick. Some other places had quietly relied on the number 100: the Linux drivers inside the kernel, and the measurement of another timer at boot. The timer chip cannot divide to exactly 1 ms, so the kernel now counts
@@ -65,6 +66,38 @@ stays behind by the length of the pause, as before.
 **Limits.** With several processors the counter needs a virtual machine that is told to show that its pace never changes; without that only the first change works. Neither has been tried on a real computer. The patches and the recipe are in
 [`hurd/speed`](../../hurd/speed).
 
+## Files: a journal
+
+Creating and deleting a file took 421 microseconds, and macOS needs 29. The time was the disk's. Each change of a folder was written at once, and the next change of the same folder waited until the disk had it. On a folder that lives in memory the
+same steps take 3 to 8.
+
+A **journal** ends the waiting. The system notes first, in one place, what it is about to change, so the folders themselves may be written later, in any order. The file server that Debian ships for the Hurd can do it already. It only has to be
+switched on, with one command on a disk that is not in use: `tune2fs -j`.
+
+| Microseconds | Without a journal | With |
+|---|---|---|
+| create | 207 | 7.9 |
+| delete | 204 | 7.3 |
+| rename | 212 | 8.9 |
+| make a folder | 493 | 214 |
+| delete a folder | 727 | 37 |
+| stat | 6.4 | 9.6 |
+| read 1 byte | 3.6 | 5.3 |
+
+**More important than the speed: a hard stop.** We killed the machine, as a loss of power would, and looked at the disk with the repair that runs at every start.
+
+- *Without a journal* the disk often needed a person: the start stops at a question, and whoever sits far away has lost the machine. In four rounds of different work this happened three times; earlier rounds were not all the same either.
+- *With a journal* it repaired itself both times that we tried.
+- *Files saved with care* (`fsync`, then a rename) were never lost, with or without.
+- *A trap that stays:* a new file of the last seconds, written without `fsync`, is there after the stop, has the right length, and holds only zeros. Without a journal it is simply gone.
+
+These are a few cases, each tried once or twice. They say what can happen, not how often.
+
+**The price** is 3 microseconds for each question about a file, and 2 for each small read.
+
+**The other way** is a patch for disks without a journal. It writes folders later too, but always before the file entries that depend on them: 16.5 microseconds for creating and deleting. In the middle of hard work its disk still needed a person, so the
+journal is the better advice. A first form of this patch forgot the order. It was just as quick, and after a hard stop 49 of 50 saved files were broken. *Lesson:* a speed test alone would have called it finished.
+
 ## The plan, by what a person would notice
 
 | | What | State |
@@ -72,8 +105,9 @@ stays behind by the length of the pause, as before.
 | 1 | the clock | done, on a test machine |
 | 2 | asking for the time | done by the same work. Below 0.20 would need a page that programs can read without asking; nobody would feel it |
 | 3 | pipes, local sockets, poll | five times as quick, without touching them |
-| 4 | creating files | next. Where the 430 microseconds go is not known |
-| 5 | drawing and compressing the picture on several processors | open. The kernel for several processors is not stable (section 3.9). The largest gain left for a remote desktop |
+| 4 | creating files | done with a journal, on test machines |
+| 5 | asking about files, reading small pieces | next: 13 and 11 times macOS, and a journal adds to it |
+| 6 | drawing and compressing the picture on several processors | open. The kernel for several processors is not stable (section 3.9). The largest gain left for a remote desktop |
 
 What will stay: a read through a file server costs messages and a change from one program to another, and macOS's does not. That difference is the price of a design in which a broken file system is a broken program, not a dead machine.
 

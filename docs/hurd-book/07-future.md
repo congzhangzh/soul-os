@@ -4,7 +4,7 @@ State: full, and changing. The order is the plan; there are no dates.
 
 ## Soon
 
-1. **Speed** (chapter 6): the clock is done on a test machine; files next.
+1. **Speed** (chapter 6): the clock, and creating files, are done on test machines; asking about files and reading small pieces next. Then a journal on every new disk.
 2. **The four ways on a clean machine:** the third and the fourth finished, and all of them run by a robot after each change, so that "works for us" becomes "works".
 3. **Sound over a slow line:** the repaired server keeps a good setting; it still has to find one when nothing moves on the screen.
 4. **The other tools a developer types on the first evening,** now that uv runs, and a ready uv to download.
