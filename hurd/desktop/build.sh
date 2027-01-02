@@ -52,6 +52,7 @@ make_one wireplumber-0.5.21 --sysconfdir=/usr/local/etc -Dintrospection=disabled
     -Dtests=false -Dc_args="$CFLAGS -DPATH_MAX=4096"
 install -D -m 755 "$here/../web/pipewire/pipewire-session" /usr/local/bin/pipewire-session
 install -D -m 644 "$here/../web/pipewire/10-hurd.conf" /usr/local/share/pipewire/pipewire.conf.d/10-hurd.conf
+for c in pipewire/{pipewire,client,pipewire-pulse,filter-chain,jack} wireplumber/wireplumber; do install -D -m 644 "$here/../web/pipewire/20-hurd-memory.conf" /usr/local/share/$c.conf.d/20-hurd-memory.conf; done
 
 say "the server for a login from another computer"
 [ -e freerdp.done ] || { BUILD=$top/freerdp-b bash "$here/../rdp/build.sh" freerdp-20270101.6 > freerdp.log 2>&1 || { tail -25 freerdp.log; exit 1; }; touch freerdp.done; }

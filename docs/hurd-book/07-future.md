@@ -21,7 +21,7 @@ So "fit for every day" is a list, and each line has a test. A line counts when t
 | 3 | from the start to the desktop without a question | under 20 seconds to a desktop that answers | a login after 16 seconds; the desktop comes by itself, its time is not measured |
 | 4 | my own account | an ordinary user with a password; nothing of the desktop runs as root | yes: over the remote connection, and on the machine's own screen behind a password |
 | 5 | the web | a browser in the dock, an hour of reading and writing in it | the browser works, but is not on the new disk |
-| 6 | sound | a video with sound, in step | over the remote connection a tone; not on the new disk, and not tried with a video |
+| 6 | sound | a video with sound, in step | over the remote connection, ten minutes without a break; not tried with a video |
 | 7 | files: find, open, copy, and from my other computer | each of them without a terminal | not looked at yet |
 | 8 | a setting that I can change | each entry in the settings does something | some do nothing |
 | 9 | a new program, and a way back | one command installs, one command returns to yesterday | installing works; the way back is a copy of the disk, by hand |

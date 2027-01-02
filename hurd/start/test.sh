@@ -37,7 +37,7 @@ if [ "$name" = desktop ] && [ $ok = 0 ]; then
     in_hurd 'soul-screen state && pgrep -f "/opt/soul/[d]ock.py" > /dev/null && echo "the dock runs" && pgrep -f "/opt/soul/[l]ock.py" > /dev/null && echo "it is locked"'; ok=$?
     [ $ok = 0 ] || in_hurd 'tail -20 /var/log/soul-screen.log'
     for e in ${ENGINE:-docker podman}; do "$e" exec "hurd-start-$(basename "$command" .sh)" sh -c "echo 'screendump /out/desktop.png -f png' | socat - unix:/out/desktop.monitor" > /dev/null 2>&1 && break; done; sleep 2
-    # the person's own desktop: it runs as the user soul, the server too, the port answers; no sound unless SOUND=1 asked for it
+    # the person's own desktop: it runs as the user soul, the server too, the port answers; the sound system runs
     in_hurd 'for i in $(seq 40); do [ "$(soul-rdp state | grep -c " runs$")" = 2 ] && break; sleep 2; done; soul-rdp state; ps -eo user,args | grep -E "^ *soul .*(compositor.py|wireplumber|freerdp-shadow-cli)" | wc -l | grep -qx "[3-9]"' && echo "the desktop and the server of the user soul run" || {
         ok=1; in_hurd 'for f in /var/log/soul-rdp.log /home/soul/.soul-desktop.log /home/soul/.soul-rdp.log; do echo "--- $f"; tail -40 $f; done; ls -la /run/user /run/user/*; ps -eo pid,user,etime,args | tail -40; uptime; vmstat'; }
     # of the desktop on the screen only its starter and the server of the card are root's

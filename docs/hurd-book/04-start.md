@@ -63,7 +63,7 @@ A login is for people who like a login. `desktop.sh` takes a copy of way 1's dis
 - **Proof:** the test starts the disk, sees the two halves of the desktop run, and takes a picture of the screen. By hand, over VNC and over remote desktop: a wrong password is refused, the right one opens the desktop, a click opens the terminal, and what one types arrives.
 - **Two things that only a fresh machine showed.** The disk has no `xz`, so the archive could not be opened there; on the machine that built it, `xz` was of course installed. And a script that asks each program for its libraries stopped
   in silence at the first file that is not a program.
-- **The limits:** the screen and the remote desktop are two sessions, a window of one does not show in the other. No sound yet. The menu's *Preferences* does nothing, for there is no program to open a file with.
+- **The limits:** the screen and the remote desktop are two sessions, a window of one does not show in the other. Sound goes over remote desktop only. The menu's *Preferences* does nothing, for there is no program to open a file with.
 
 ## Way 4: a menu entry
 

@@ -26,4 +26,4 @@ the one over the network, `soul-screen start`, `stop`, `state` for the one on th
 | `build.sh` | builds all of them in a fresh Hurd and packs them: `hurd-desktop.tar.xz` |
 | `soul-screen` | starts and stops the desktop on the machine's own screen, with the parts of [`hurd/screen`](../screen/README.md) |
 
-**Sound** is on the disk, but off: it is still being tested. `SOUND=1 ./desktop.sh` turns it on, but the machine can stand still with it: not with files you need. How it all works: [the book](../../docs/hurd-book/03-how-it-works.md).
+**Sound** goes over remote desktop, to the computer you sit at. How it all works: [the book](../../docs/hurd-book/03-how-it-works.md).
