@@ -35,3 +35,4 @@
 31. The rustc book: *-hurd-gnu.* https://doc.rust-lang.org/rustc/platform-support/hurd.html
 32. FreeBSD Handbook: *Linux Binary Compatibility.* https://docs.freebsd.org/en/books/handbook/linuxemu/
 33. Apple: *Kernel Programming Guide, Mach Overview* （保存された、OS X についての古い文書）. https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/KernelProgramming/Mach/Mach.html
+34. GNU GRUB: *The Multiboot2 Specification.* https://www.gnu.org/software/grub/manual/multiboot2/multiboot.html

@@ -1,6 +1,6 @@
 # 4. Quatre voies pour démarrer un Hurd
 
-État : à moitié. Les voies 1, 2 et 3 sont prouvées, de rien jusqu'à une connexion. La voie 4 a montré l'installateur, et n'a pas été suivie jusqu'au bout.
+État : à moitié. Les voies 1, 2 et 3 sont prouvées, de rien jusqu'à une connexion. La voie 4 a montré l'installateur, et n'a pas été suivie jusqu'au bout. Le bureau démarre aussi depuis un seul fichier, dans des machines virtuelles seulement.
 
 Un portage que seuls ses auteurs savent démarrer reste chez ses auteurs. Chaque voie est donc un seul script, dans [`hurd/start`](../../hurd/start), et demande Linux avec Docker ou Podman. KVM la rend rapide.
 
@@ -64,6 +64,18 @@ Une connexion en mode texte est pour ceux qui aiment cela. `desktop.sh` prend un
 - **Deux choses que seule une machine neuve a montrées.** Le disque n'a pas `xz`, et l'archive ne pouvait donc pas y être ouverte ; sur la machine qui l'avait construite, `xz` était bien sûr installé. Et un script qui demande à chaque programme ses bibliothèques s'arrêtait
   en silence au premier fichier qui n'est pas un programme.
 - **Les limites :** l'écran et le bureau à distance sont deux sessions ; une fenêtre de l'une n'apparaît pas dans l'autre. Le son ne passe que par le bureau à distance. L'entrée *Preferences* du menu ne fait rien, car il n'y a aucun programme pour ouvrir un fichier.
+
+## Le bureau sans disque
+
+`live.sh` emballe le disque terminé du bureau dans un seul fichier, `soul-live.iso`, pour un DVD et pour une clé USB, pour BIOS et pour UEFI. Le système entier tourne en mémoire. Il ne touche à aucun disque, et il ne garde rien.
+
+**Comment.** GRUB charge tous les fichiers à travers le micrologiciel de l'ordinateur ; le Hurd n'a donc pas besoin d'un pilote pour la clé. Le noyau garde le système compressé comme un disque en mémoire. Le serveur du système de fichiers l'ouvre sous le nom `gunzip:device:rd0` : un *store* (une source d'octets) posé sur un autre, et celui du dessus décompresse ce que donne celui du dessous. Les deux pièces étaient déjà dans le Hurd, et aucune ligne de C n'a été écrite.
+
+**La preuve :** l'image finale a démarré trois fois sur trois, comme DVD et comme clé USB, avec BIOS et UEFI, et après le bon mot de passe, le bureau s'est ouvert. Il est là environ une demi-minute après le menu. Il lui faut 4 Go de mémoire.
+
+**Deux choses que seul UEFI a montrées.** Le noyau n'apprend l'emplacement des tables ACPI que par la deuxième édition du protocole de GRUB [34] ; avec la première, la machine redémarrait sans cesse, sans un mot. Et la console, qui n'a pas de mode texte dans ce cas, dessine elle-même les lettres et a besoin d'une police que le petit disque avait laissée de côté. L'histoire des deux est dans le [rapport du cinquième lot](../batches/2027-01-02-live/technology-report.fr.md).
+
+**La limite :** seulement des machines virtuelles. Sur un véritable ordinateur, aucun bureau n'apparaîtrait, parce que le serveur de l'écran (section 3.3) ne connaît que la carte que présentent QEMU et Bochs. Aucun n'a été essayé.
 
 ## Voie 4 : une entrée de menu
 

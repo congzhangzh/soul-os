@@ -35,3 +35,4 @@ Chacune a été ouverte le 1er ou le 2 janvier 2027, sauf si une note dit autre 
 31. Le livre de rustc : *-hurd-gnu.* https://doc.rust-lang.org/rustc/platform-support/hurd.html
 32. FreeBSD Handbook : *Linux Binary Compatibility.* https://docs.freebsd.org/en/books/handbook/linuxemu/
 33. Apple : *Kernel Programming Guide, Mach Overview* (un texte archivé sur OS X). https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/KernelProgramming/Mach/Mach.html
+34. GNU GRUB : *The Multiboot2 Specification.* https://www.gnu.org/software/grub/manual/multiboot2/multiboot.html
