@@ -171,7 +171,7 @@ that address, answered by it, and the answer was lost. Only callers from the VPN
 
 ## 3.9 A command that says nothing
 
-**Seen.** After about one start in fifteen on GitHub's machines, the remote desktop was missing. On our own computer: never, in more than a hundred starts. The start script had asked for the number of a user's group, `$(id -g soul)`, and had got
+**Seen.** After 5 of 120 starts on GitHub's machines, the remote desktop was missing. On our own computer: never, in more than a hundred starts. The start script had asked for the number of a user's group, `$(id -g soul)`, and had got
 an empty answer. No error message, and the exit code said that all was well. For some seconds every such question of the script stayed without an answer, and then all was right again.
 
 **Two wrong tracks.** First we blamed the program that was asked, and had the shell look it up itself. The next count, 120 starts, showed the same fault. Then we looked at the signal that tells a shell "your child has ended": does it

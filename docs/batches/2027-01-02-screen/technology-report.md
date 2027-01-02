@@ -39,7 +39,7 @@ desktop beside it, and the end with `halt`, after which the machine was off in 9
 
 ## 5. A command that says nothing
 
-After 8 of 120 starts on GitHub's machines the remote desktop was missing, and never on ours. In the start script, `$(id -g soul)` had given nothing: no message, exit code 0.
+In 13 of 120 starts on GitHub's machines commands lost their output, and in 5 of these the remote desktop was missing. On ours: never. In the start script, `$(id -g soul)` had given nothing: no message, exit code 0.
 
 - **The chain.** `thread_get_state` hands a thread's registers over in an array of at most 1024 words, 4 KiB. With AMX the state of the large registers takes 11 KiB, so the call fails for every thread. The C library calls it before each signal handler. When
   it fails, it takes the x87 registers alone, and after the handler the interrupted program goes on with changed vector registers. The function that repeats an interrupted request (`_hurd_intr_rpc_mach_msg`) keeps 16 bytes of it in such a register. The
@@ -67,4 +67,5 @@ The kernel made no difference: 8 of 27 starts with Debian's, 5 of 27 with ours. 
 | several people on one screen | needs a login screen that gives the screen to one user after the other |
 | one desktop for the screen and for far away | they are two sessions today |
 | a server that is killed | its last picture stays on the screen |
+| a start without a network | 2 of 120 on GitHub's machines, both on the same one; cause not known |
 | about three dark seconds at the start | while the console hands over the screen |
