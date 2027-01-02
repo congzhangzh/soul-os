@@ -10,6 +10,7 @@ say() { echo "== $(date -u +%T) $*"; }
 touch "$top/mine"
 
 say "Debian's packages for building"
+apt-get update -q > apt.update.log 2>&1 || { tail -5 apt.update.log; exit 1; }
 apt-get install -y -q --no-install-recommends gcc g++ libc6-dev make patch xz-utils meson ninja-build pkgconf libffi-dev libexpat1-dev libpixman-1-dev libxkbcommon-dev \
     hwdata wayland-protocols libfcft-dev libutf8proc-dev libtllist-dev libfontconfig-dev xkb-data libpng-dev python3 python3-gi \
     libgtk-4-dev libgirepository1.0-dev gobject-introspection librsvg2-dev libxcb-icccm4-dev libxcb-ewmh-dev \

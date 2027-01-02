@@ -38,7 +38,7 @@ jobs:
           MEM=6G ./run.sh build > out/build.run.log 2>&1 &
           h() { ssh -i out/key -p 2226 -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=30 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "$@"; }
           for _ in $(seq 90); do h true 2>/dev/null && break; sleep 2; done
-          tar -C ../.. -c hurd | h 'mkdir -p /root/repo && tar -x --no-same-owner -C /root/repo'
+          tar -C ../.. --exclude=hurd/start/out -c hurd | h 'mkdir -p /root/repo && tar -x --no-same-owner -C /root/repo'
           h 'bash /root/repo/hurd/desktop/build.sh /root/build' && r=0 || r=$?
           h 'cd /root/build; tar -c *.log packages.txt 2>/dev/null' > out/build-logs.tar || true
           [ $r = 0 ]; h 'cat /root/build/hurd-desktop.tar.xz' > out/hurd-desktop.tar.xz; sha256sum out/hurd-desktop.tar.xz; h halt || true; sleep 15; docker rm -f hurd-start-run || true
