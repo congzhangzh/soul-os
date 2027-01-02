@@ -1,6 +1,7 @@
 #!/bin/bash
 # soul-screen start|stop|state [USER]: USER's own Soul Desktop on the machine's own screen, through hurd/screen. As root. LOCKED=1: it asks for the password first. What it says: /var/log/soul-screen.log
-set -u; user=${2:-soul}; uid=$(id -u "$user") || exit 1; gid=$(id -g "$user"); run=/run/user/$uid; home=$(getent passwd "$user" | cut -d: -f6)
+set -u; user=${2:-soul}; uid=$(id -u "$user") || exit 1; gid=$(id -g "$user"); run=/run/user/$uid; eval "home=~$user"
+[ -d "$home" ] || { echo "$user has no home folder: $home" >&2; exit 1; }
 card=/dev/dri/card0; pid=$run/soul/pid
 runs() { [ -s "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; }
 case ${1:-} in
