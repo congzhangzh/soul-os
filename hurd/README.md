@@ -47,7 +47,7 @@ The whole of it runs on the machine's own screen: the dock, the menu bar, the cl
    It needs libgtk-4-dev's and librsvg2-dev's dependencies, and about six minutes.
 2. gtk4-layer-shell 1.3.0: `-Dvapi=false`.
 3. Debian's python3-gi, python3-gi-cairo, python3-cairo, dconf-cli, librsvg2-common, adwaita-icon-theme, fonts-cantarell; foot with `ninja install`.
-4. Soul Desktop 20270101.3 with `patches/soul-desktop-20270101.3-hurd.patch`, then `WLROOTS=… soul/build.sh SOUL`.
+4. Soul Desktop 20270102.1 with `patches/soul-desktop-20270102.1-hurd.patch`, then `WLROOTS=… soul/build.sh SOUL`.
 5. Soul copied to `/opt/soul`; then as root `desktop/soul-screen start USER`. `LOCKED=1` before it: it starts locked.
 
 Not there: X11 programs, and what Soul asks Linux's /proc for (the inspector's numbers, who uses a camera).

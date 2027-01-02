@@ -64,7 +64,7 @@ install -D -m 644 $w/org.soulos.Web.desktop /usr/local/share/applications/org.so
 install -D -m 644 $w/org.soulos.Web.svg /usr/local/share/icons/hicolor/scalable/apps/org.soulos.Web.svg
 
 say "Soul Desktop"
-s=soul-desktop-20270101.3; WLROOTS=$top/wlroots-0.20.2 bash "$here/../soul/build.sh" "$top/$s" > soul.log 2>&1 || { tail -25 soul.log; exit 1; }
+s=soul-desktop-20270102.1; WLROOTS=$top/wlroots-0.20.2 bash "$here/../soul/build.sh" "$top/$s" > soul.log 2>&1 || { tail -25 soul.log; exit 1; }
 rm -rf /opt/soul; mkdir -p /opt/soul; cp -r $s/*.py $s/soul $s/LICENSE $s/libsoul.so /opt/soul/
 install -m 755 "$here/soul-screen" /usr/local/bin/soul-screen
 
