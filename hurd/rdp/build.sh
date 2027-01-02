@@ -1,5 +1,6 @@
 #!/bin/bash
-# build.sh FREERDP: in the Hurd, the RDP kit's server from its source (release-20270101.6 with ../patches/freerdp-release-20270101.6-hurd.patch),
+# build.sh FREERDP: in the Hurd, the RDP kit's server from its source (release-20270101.6 with the two
+# ../patches/freerdp-release-20270101.6-*.patch),
 # installed into /opt/freerdp-host. Needs cmake ninja-build libssl-dev libpam0g-dev libcjson-dev libaom-dev libopus-dev libxkbcommon-dev
 # wayland-protocols, and our Wayland in /usr/local; with our PipeWire there too (../web/README.md) the session has sound. With the kernel for
 # several CPUs (gnumach-image-amd64-smp) it takes a minute; that kernel has crashed once, so build on a machine you can lose.

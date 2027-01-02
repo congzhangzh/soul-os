@@ -18,4 +18,6 @@ ssh -i out/key -p 2226 root@127.0.0.1
 
 **State (2 January 2027):** 1 and 3 are proved from nothing to a login. 2 stops when the installer comes to the kernel package; 4 was seen up to the installer's menu. [More](../../docs/hurd-book/04-start.md)
 
+`./test.sh debootstrap ./run.sh debootstrap` starts a machine, logs in, looks whether packages and network are in order, and ends it; GitHub does that with ways 1 and 3 on a clean computer at each change.
+
 Everything the scripts make lies in `out/`. With KVM (`/dev/kvm`) each way takes minutes, without it hours. Podman without root needs the package `crun` to use KVM; else the scripts take Docker if it is there.

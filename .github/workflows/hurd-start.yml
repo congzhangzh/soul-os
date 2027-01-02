@@ -1,0 +1,45 @@
+# A Hurd from nothing, on a clean computer: way 1 (a disk from Debian's packages) and way 3 (no disk), each to a login
+name: hurd-start
+on:
+  push:
+    branches: [main]
+    paths: [hurd/start/**, .github/workflows/hurd-start.yml]
+  pull_request:
+    paths: [hurd/start/**, .github/workflows/hurd-start.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hurd-start-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ways-1-and-3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ENGINE: docker
+    defaults:
+      run:
+        working-directory: hurd/start
+    steps:
+      - uses: actions/checkout@v5
+      - name: KVM for everybody on this computer
+        run: |
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm; nproc; free -m
+      - name: Packages from the last run
+        uses: actions/cache@v5
+        with:
+          path: hurd/start/out/packages
+          key: hurd-packages-${{ hashFiles('hurd/start/tools.sh', 'hurd/start/1-debootstrap.sh') }}
+      - name: Way 1, the disk
+        run: ./1-debootstrap.sh
+      - name: Way 1, the login
+        run: ./test.sh debootstrap ./run.sh debootstrap
+      - name: Way 3, no disk, the login
+        run: ./test.sh net ./3-nfs.sh
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: logs
+          path: hurd/start/out/*.log
