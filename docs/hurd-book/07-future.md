@@ -38,7 +38,7 @@ A second browser is a choice too: Firefox and Chromium both run as windows from 
 2. **The four ways on a clean machine:** the third and the fourth finished, and all of them run by a robot after each change, so that "works for us" becomes "works".
 3. **Sound over a slow line:** the repaired server keeps a good setting; it still has to find one when nothing moves on the screen.
 4. **With and without a virtual machine.** Today only QEMU is tried, the disk starts in the old way (BIOS), and nothing was ever started on a real computer. It should be equally easy in both places. The form is **one image for a USB stick and a DVD:** it starts the desktop without
-   installing anything, and it can install it. First in a virtual machine, where the whole system lies in memory (way 3 of chapter 4 does half of that already). Then the program that installs it. Then a real computer, old (BIOS) or new (UEFI), with the plain picture that the firmware
+   installing anything, and it can install it. First in a virtual machine, where the whole system lies in memory (way 3 of chapter 4 does half of that already). The same image should start from the menu of netboot.xyz and from one's own network. Then the program that installs it. Then a real computer, old (BIOS) or new (UEFI), with the plain picture that the firmware
    offers: the server behind `/dev/dri/card0` (section 3.3) could show it without a driver for each card. Then the network card, and the ready disk in the forms that VirtualBox and VMware take. The rest is number 12.
 5. **The other tools a developer types on the first evening,** now that uv runs, and a ready uv to download.
 
