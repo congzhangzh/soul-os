@@ -1,6 +1,8 @@
 #!/bin/bash
 # soul-rdp start|stop|state [USER]: USER's own Soul, without a monitor, and the RDP kit's server that shares it on port 3388. As root.
-set -u; user=${2:-soul}; port=${PORT:-3388}; uid=$(id -u "$user") || exit 1; run=/run/user/$uid; home=$(getent passwd "$user" | cut -d: -f6)
+set -u; user=${2:-soul}; port=${PORT:-3388}; uid=$(id -u "$user") || exit 1; run=/run/user/$uid; eval "home=~$user"
+# the shell itself looks the folder up: early in a start of the machine, getent with a pipe sometimes gave nothing, and no desktop came
+[ -d "$home" ] || { echo "$user has no home folder: $home" >&2; exit 1; }
 # the Hurd has no setpriv: Python becomes the user and then the command
 become='import os, pwd, sys; p = pwd.getpwnam(sys.argv[1]); os.initgroups(p.pw_name, p.pw_gid); os.setgid(p.pw_gid); os.setuid(p.pw_uid); os.execvp(sys.argv[2], sys.argv[2:])'
 as() { python3 -c "$become" "$user" env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$home" USER="$user" LOGNAME="$user" SHELL=/bin/bash \
