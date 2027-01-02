@@ -15,11 +15,7 @@ The first one makes a disk. With a good connection you can get a coffee; on a sl
 packages that you can list.
 
 **You try something, and it answers.** Before, a program on the Hurd that asked for a pause of a thousandth of a second got twenty. You never saw that number, but you felt it: everything that waits a little, many times, waited twenty times
-longer. Now it gets two. Making and deleting files, as each program does when it is unpacked or built, is sixteen times as quick.
-
-**The machine ends without warning.** Perhaps the laptop's battery is empty. Before, the Hurd often stopped at the next start with a question about its disk, and waited for somebody who knew the answer. Now the disk keeps a
-journal. In our test the virtual machine is cut off while it writes, and it comes back to the login by itself. We have not tried a real power cut. What a program had saved properly is there. The last seconds of a program that did *not* ask for its file to be saved can still be lost: the file may be there and hold
-nothing but zeros.
+longer. Now it gets two.
 
 **You want your tools.** `uv`, which fetches Python programs and packages, runs on the Hurd. A new environment is there in under a second, and a package can be installed into it.
 
@@ -29,5 +25,7 @@ nothing but zeros.
 
 - **No desktop yet in this batch.** You get a login. The desktop by one script is the next batch.
 - **Not as quick as macOS everywhere.** Waiting is close now. Asking about a file still takes ten times as long.
+- **Ending without warning is still dangerous.** If the virtual machine is stopped in the middle of its work, its next start may stop with a question about the disk. We had a cure and took it back: with it, about half of the new machines stood still in their very first start. We would rather tell you than
+  give you that.
 - **One processor.** The kernel for several is not stable.
-- **Keep nothing precious in it.** One of our older machines, without the journal, had its file system stand still twice during this work, each time when it was told to write everything to the disk (`sync`). The disk could be repaired, and the last files written were gone. We do not know the cause yet.
+- **Keep nothing precious in it.** One of our older machines had its file system stand still twice during this work, each time when it was told to write everything to the disk (`sync`). Its disk could be repaired, and the last files written were gone. The cause is found, and a repair is being tested; it is not in this batch.

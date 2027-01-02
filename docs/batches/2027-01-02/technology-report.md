@@ -8,8 +8,7 @@
 |---|---|---|---|---|
 | a pause of 1 ms takes 20 | 100 clock ticks a second, and a wait is rounded up | 1000 ticks | 20,000 → 2,000 µs | measured, three runs |
 | pipes, sockets, `poll`, asking for the time are slow | each look at the clock read the HPET, which KVM emulates: 6.4 µs every time | the processor's own counter between two ticks | time 6.7 → 0.20 µs, pipe 22 → 3.6, socket 44 → 8.3 | measured, three runs |
-| creating and deleting a file takes 421 µs | each change of a folder is written at once, and the next one waits | a journal (`mke2fs -j`) | 421 → 25 µs | measured |
-| after a hard stop the start waits for a person | nobody can know in which order the last writes arrived | the same journal | repairs itself | 2 of 2 by hand, and a test at each change |
+| creating and deleting a file takes 421 µs, and a hard stop may need a person | each change of a folder is written at once; nobody can know in which order the last writes arrived | a journal was tried and **taken back** (section 2) | unchanged: 421 µs | measured |
 | no easy way to a Hurd | — | three scripted ways | login from nothing | ways 1 and 3 on GitHub's clean machine, way 2 twice on ours |
 | `uv` does not know the system | three libraries and its own list of platforms | three patches | runs | version, environment, packages, a compiled one |
 
@@ -29,9 +28,9 @@ Files: `hurd/patches/gnumach-1-clock-1000.patch`, `gnumach-2-processor-counter.p
 
 **Checked with it:** 76 of 76 cases for the event calls, Wayland's 148 cases three times with the same result as before, 50 of 50 for PipeWire. Sound in blocks of 512 and 256 frames now keeps its rhythm; blocks of 128 did in one of two runs.
 
-## 2. Files: a journal, and what it costs
+## 2. Files: a cure that we took back
 
-The file server that Debian ships can keep a journal already; the disks were made without one. Way 1 now makes them with it.
+The file server that Debian ships can keep a journal already; the disks are made without one. On test machines it did what we hoped:
 
 | Microseconds | Without | With |
 |---|---|---|
@@ -40,11 +39,16 @@ The file server that Debian ships can keep a journal already; the disks were mad
 | stat | 6.4 | 9.6 |
 | read 1 byte | 3.6 | 5.3 |
 
-So it is a trade: what was very slow becomes quick, and what was fair becomes a little slower. The hard stop decided it.
+A machine that was cut off in the middle of its writing came back by itself, with the saved files whole. All our tests were green. Then GitHub's clean machine made a new disk, and the new system stood still in its first start, for 40 minutes, before the first package was unpacked. So we counted first starts:
 
-**The test:** a machine saves files with `sync`, then makes and deletes folders without a pause, and is cut off in the middle. It must come back to its login by itself, with the saved files whole. It did, in 24 seconds. GitHub runs this at each change.
+| | Debian's kernel | our kernel with the faster clock |
+|---|---|---|
+| without a journal | 0 of 21 stood still | 0 of 48 |
+| with a journal | 0 of 19 | **18 of 34** |
 
-**The limit:** a file of the last seconds that was not saved with `fsync` can have its name and its length, and zeros inside.
+It takes both. Each of the two had been tested well, and the two together had passed a few first starts on our own machine: luck. No release carried it. The disks of this batch have no journal, and the cause is being looked for.
+
+*Lesson:* "it passed" is a number of tries, not a word. One start in two fails, and a test that starts once is green half of the time.
 
 We also wrote a patch for disks without a journal (`hurd-ext2fs-1-directories.patch`, 16.5 µs). Its first form was as quick, and after a hard stop 49 of 50 saved files were broken. The order of the writes is the whole difference, and no speed test shows it.
 
@@ -67,6 +71,7 @@ About 650 libraries, and three did not know the Hurd: `cap-primitives`, `aws-lc-
 | What | What we know |
 |---|---|
 | the kernel for several processors stands still under load | seen twice, once with an assertion in `vm_page_seg_free_to_buddy`, once without a word; being studied |
-| a root file system stands still after `sync` | twice on one older machine without a journal, once with Debian's kernel and once with ours; `sync` returned on our other machines; its memory is kept for study; cause unknown |
+| a new system with a journal and the faster clock stands still | 18 of 34 first starts; being looked for |
+| a root file system stands still after `sync` | twice on one older machine; the cause is found, a repair is being tested |
 | `stat` and small reads | 10 times macOS: four messages for one question |
 | patches to the projects | prepared, none sent yet |
