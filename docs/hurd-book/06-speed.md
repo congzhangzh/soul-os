@@ -87,13 +87,15 @@ switched on, with one command on a disk that is not in use: `tune2fs -j`.
 **More important than the speed: a hard stop.** We killed the machine, as a loss of power would, and looked at the disk with the repair that runs at every start.
 
 - *Without a journal* the disk often needed a person: the start stops at a question, and whoever sits far away has lost the machine. In four rounds of different work this happened three times; earlier rounds were not all the same either.
-- *With a journal* it repaired itself both times that we tried.
+- *With a journal* it repaired itself both times that we tried. A whole machine with two such disks, killed while it worked, came back to its login by itself.
 - *Files saved with care* (`fsync`, then a rename) were never lost, with or without.
-- *A trap that stays:* a new file of the last seconds, written without `fsync`, is there after the stop, has the right length, and holds only zeros. Without a journal it is simply gone.
+- *A trap that stays:* a new file of the last seconds, written without `fsync`, is there after the stop, has the right name and the right length, and holds only zeros. Without a journal it is simply gone. So a file that is there is not yet a file that was saved: a program that cares must call `fsync`.
 
 These are a few cases, each tried once or twice. They say what can happen, not how often.
 
 **The price** is 3 microseconds for each question about a file, and 2 for each small read.
+
+**What still works with it:** the same tests as before, on a disk with a journal and Debian's own file server: 76 of 76 for the event calls, Wayland's 148 cases with the same result as without, and 50 of 50 for PipeWire.
 
 **The other way** is a patch for disks without a journal. It writes folders later too, but always before the file entries that depend on them: 16.5 microseconds for creating and deleting. In the middle of hard work its disk still needed a person, so the
 journal is the better advice. A first form of this patch forgot the order. It was just as quick, and after a hard stop 49 of 50 saved files were broken. *Lesson:* a speed test alone would have called it finished.
@@ -105,8 +107,8 @@ journal is the better advice. A first form of this patch forgot the order. It wa
 | 1 | the clock | done, on a test machine |
 | 2 | asking for the time | done by the same work. Below 0.20 would need a page that programs can read without asking; nobody would feel it |
 | 3 | pipes, local sockets, poll | five times as quick, without touching them |
-| 4 | creating files | done with a journal, on test machines |
-| 5 | asking about files, reading small pieces | next: 13 and 11 times macOS, and a journal adds to it |
+| 4 | creating files | done with a journal; the disks of way 1 are made with one |
+| 5 | asking about files, reading small pieces | being studied: 13 and 11 times macOS, and a journal adds to it. In a first profile about a third of the cheapest message to a file server goes into saving and loading the floating-point registers; not repaired yet |
 | 6 | drawing and compressing the picture on several processors | open. The kernel for several processors is not stable (section 3.9). The largest gain left for a remote desktop |
 
 What will stay: a read through a file server costs messages and a change from one program to another, and macOS's does not. That difference is the price of a design in which a broken file system is a broken program, not a dead machine.

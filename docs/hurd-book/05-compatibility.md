@@ -67,6 +67,8 @@ $ uvx cowsay -t "uv on the Hurd"
 
 An environment is there in less than a second. A web client was installed by `uv add` in 7 seconds and fetched a page. The package with compiled parts was compiled, because nobody offers it ready for the Hurd.
 
+**As a file.** The release has uv ready to unpack, built a second time from the recipe alone. What is shown above ran with the first build; with the second one the version, a new environment and one package were tried. Both were built with few jobs at once: with six, on the kernel for several processors, the machine stood still (section 3.9).
+
 **Stops at.** uv's installer script still says "unrecognized OS type: GNU", since uv's authors do not build for the Hurd. Ready Pythons for it do not exist either; uv uses Debian's. uv's own tests have not been run.
 
 All four lines of the table show the same thing: the fault was never "the Hurd cannot". It was a list on which the Hurd is missing.

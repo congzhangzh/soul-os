@@ -19,7 +19,10 @@ is the rest of the installation, and the machine turns itself off when it is don
 - **Time:** 2 minutes 19 seconds, with KVM and the packages already downloaded; 165 packages.
 - **The same every time:** the packages come from a frozen day of Debian's archive [24], not from "today". That makes the contents repeatable. The disk is not identical bit for bit, which is what "reproducible"
   means in the strict sense [25].
-- **Proof:** login by ssh with a key made for this disk, its own name, network by DHCP, a page fetched by HTTP, `apt-get check`, a clean end.
+- **The disk has a journal** (chapter 6). A machine that is killed in the middle of its work comes back to its login by itself; without a journal the start often stops at a question. A test checks this at each change: it cuts the machine off while it makes and deletes files, starts it again, and wants the login and the file that was saved. On our machine it was back after 24 seconds.
+- **Proof:** login by ssh with a key made for this disk, its own name, network by DHCP, a page fetched by HTTP, `apt-get check`, `apt-get update`, a clean end.
+- **What the first release got wrong:** the new system could not refresh its list of packages. The packages come from the archive of Debian's ports, which signs with a key of its own, and that key was not on the disk. Our test did not
+  see it, because `apt-get check` looks only at what is installed. It showed when the disk was used for real work, a few minutes after the release. Now the test runs `apt-get update` too, and it fails on the old disk, as it should.
 
 What was in the way: a container without root may not make device files; the boot loader had to be put on a disk that no machine had started; and the order in which the Hurd's first servers start is known only to its
 own packages.
@@ -28,8 +31,8 @@ own packages.
 
 Debian's installer reads its answers from a file (*preseeding* [26]). The file is put into the official image; nothing else in it is changed. The password of the administrator is random for each run, and a key opens ssh.
 
-- **Time:** seven and a half minutes, then a login after 23 seconds.
-- **Proof:** one complete installation, started twice: 335 packages, none broken, network. It has not been repeated from the beginning.
+- **Time:** seven and a half minutes the first time, ten the second, because it loads over the network; then a login after 23 seconds.
+- **Proof:** two complete installations from the beginning: 335 packages, none broken, network. Both on our own machine, not on a clean one. It keeps Debian's kernel, so 1000 sleeps of a millisecond take 22 seconds.
 - **The trap: memory.** With 2 GB one installation stood still while it read the list of Debian's packages. The installer's screen showed nothing; only the kernel's own console said *unable to recycle any page*: it found no
   memory that it could free. With 4 GB the CD cannot be mounted; likely because QEMU then puts a part of the memory where the CD drive's driver cannot reach it. With 3 GB both work, so the script takes 3. Two earlier runs had
   stopped before that, at the kernel package; that they had the same cause is not shown.
@@ -43,7 +46,8 @@ The machine loads a small system into memory over the network and then mounts a 
 **What the clean machine showed.** At GitHub the login worked, and a file written in the folder did not arrive. Two things had been true only on our own machine. Debian's NFS client speaks UDP, and the script's server listens only to TCP, so
 the client waited for ever and the file went into the empty folder below it. And our own client, with which we had proved this way, was built by hand and lay in no public place. Now the script fetches it, and checks its sum.
 
-**Without the faster clock.** Our kernel (chapter 6) cannot use a disk in memory: that is a patch of Debian's, and ours is built from the original source. So this way runs on Debian's kernel: 1000 sleeps of a millisecond take 20 seconds here, and 3 on the disk of way 1.
+**The disk in memory is a patch of Debian's.** The original source of the kernel does not have it. So our kernel with the faster clock (chapter 6), built from that source, could not start this way at first, and way 3 ran on Debian's: 1000
+sleeps of a millisecond took 20 seconds. With Debian's patch added to ours they take 2, and the login comes after 23 seconds. *Lesson:* a distribution's kernel is more than its version number says; before replacing it, read its patches.
 
 Also open: the whole system cannot live on NFS yet. Shared libraries need `mmap`, which the client does not have.
 
