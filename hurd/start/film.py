@@ -134,7 +134,7 @@ def main(port, file, password="soul"):
         if time.monotonic() - s.start > 180:
             sys.exit("no locked screen after three minutes")
         time.sleep(0.2)
-    s.quiet("the locked screen", 2, 15, must=False); first = max(0, len(s.frames) - 2)
+    s.quiet("the locked screen", 2, 15, must=False); first = len(s.frames) - 1
     dock = s.h - 32
     s.type(password); s.quiet("the password opens the desktop", 1.5)
     s.click(s.w // 2 + 64, dock); s.quiet("a terminal", 1.5); s.type("uname -a"); s.quiet("under it: GNU Mach and the Hurd", 1)
