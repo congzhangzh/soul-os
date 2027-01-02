@@ -69,17 +69,30 @@ has no such call that Wayland knows.
 
 **Missing.** Linux offers graphics through DRM and input through evdev and libinput. wlroots, the library under many Wayland desktops [12], has backends for these. The Hurd has neither.
 
-**Done.** A new backend, `backend/hurd`:
+**Done.** Three pieces, in [`hurd/screen`](../../hurd/screen/README.md) and in our patches for libdrm and wlroots:
 
-- *Screen.* The card that QEMU and Bochs show (PCI 1234:1111) takes its size through two I/O ports, and its memory can be mapped from `/dev/mem`. A finished picture is copied there. That is the
-  whole graphics driver.
-- *Keyboard and mouse.* The Hurd's console offers them as the files `/dev/cons/kbd` and `/dev/cons/mouse`, which is the translator idea at its best: one program lends its devices to another
-  through names. While a program holds the keyboard the console leaves the screen alone, and when the program closes it the text comes back. So the switch between text and desktop cost nothing.
-- *Mouse in a virtual machine.* QEMU's own port (vmmouse) tells the exact place and the wheel. A plain PS/2 mouse would drift against the pointer outside.
+- *A server for the card.* `hurd-drm` is a translator, a program behind a file. The file is `/dev/dri/card0`, as on Linux, and its owner and mode decide who may have the screen. Only this server touches the card. A program's
+  pictures lie in ordinary memory that the server made for that program alone; the server copies them to the card. So a desktop needs no right that an ordinary user does not have, and it cannot read another one's picture.
+- *libdrm.* Programs use the library that they use on Linux. The Hurd's own `ioctl()` cannot carry DRM's requests, because it describes the arguments in the request's number and has no room for structs with pointers to arrays. Our
+  libdrm sends each request as one remote call, the struct and its arrays behind it.
+- *A backend for wlroots*, `backend/hurd`. It draws through libdrm and tells the server which rectangles have changed. That matters, because each picture is copied: a whole one of 1280 by 800 takes 13 ms, a rectangle of 200 by 40 a
+  tenth of a millisecond.
 
-**The trap.** The console of Hurd 0.9 hands over one mouse event *less* than the reader has room for. A reader that asks for one gets none, and waits for ever. We ask for 17.
+*Keyboard and mouse.* The Hurd's console offers them as the files `/dev/cons/kbd` and `/dev/cons/mouse`, which is the translator idea at its best: one program lends its devices to another through names. They belong to root, so a
+small starter, `soul-seat`, opens them, becomes the user and runs the desktop with the files open. While a program holds the keyboard the console leaves the screen alone, and when it is closed the text comes back.
 
-**Stops at.** This one card, and no page flip, so a fast picture can tear. A desktop that is killed cannot give the text screen back.
+*Mouse in a virtual machine.* QEMU's own port (vmmouse) tells the exact place and the wheel. A plain PS/2 mouse would drift against the pointer outside. Only root may read that port, so the starter does it and passes the words on through a pipe.
+
+**The traps.**
+
+- The console of Hurd 0.9 hands over one mouse event *less* than the reader has room for. A reader that asks for one gets none, and waits for ever. We ask for 17.
+- The same console counts every opening of the keyboard, but only the last closing. With two readers the text never comes back. So there is one.
+- At a fork Mach gives a shared mapping that is smaller than its memory object a copy of its own, in the parent too. After the desktop had started its first program, the server saw no new picture. Our libdrm marks these mappings as
+  not inherited before each fork.
+
+**How it was before.** The first version had no server: the desktop itself mapped the card's memory from `/dev/mem` and set the size through two I/O ports. That was quick to write and worked well, but only root may do it, and then the whole desktop is root.
+
+**Stops at.** One card, the one that QEMU and Bochs show (PCI 1234:1111). One picture in the card's memory, so a fast picture can tear. If the server itself is killed, its last picture stays.
 
 ## 3.4 GTK and Soul Desktop
 
