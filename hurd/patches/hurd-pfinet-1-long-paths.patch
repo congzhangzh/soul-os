@@ -1,0 +1,360 @@
+From 704daa0b59192c5fde6362c2c32086fa4b1c6841 Mon Sep 17 00:00:00 2001
+From: Cong Zhang <13283869+congzhangzh@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 00:11:05 -0500
+Subject: [PATCH] pfinet: Keep TCP going on long paths that lose packets
+
+TCP took each lost packet for a sign of a crowded path and halved its
+window.  On a path of 270 ms that loses a few packets in a hundred by
+chance, next to nothing was left.
+
+On paths of 30 ms and more, measure how many packets arrive over there in
+a round trip, and do not let the window fall below that; go above it by
+half to notice when the path can carry more, twice at the beginning.  When
+more than one packet in five is lost, do not go above it.  Notice when a
+retransmission is lost too, instead of waiting for the timer.  Let the send
+buffer grow with the window, up to 2 MB.
+
+Shorter paths, and peers without SACK or timestamps, are served as before.
+---
+ pfinet/linux-src/include/net/sock.h    |  19 ++++
+ pfinet/linux-src/include/net/tcp.h     |  43 ++++++++-
+ pfinet/linux-src/net/ipv4/tcp_input.c  | 127 ++++++++++++++++++++++++-
+ pfinet/linux-src/net/ipv4/tcp_output.c |  21 +++-
+ 4 files changed, 203 insertions(+), 7 deletions(-)
+
+diff --git a/pfinet/linux-src/include/net/sock.h b/pfinet/linux-src/include/net/sock.h
+index 435f887..73b44ee 100644
+--- a/pfinet/linux-src/include/net/sock.h
++++ b/pfinet/linux-src/include/net/sock.h
+@@ -256,6 +256,25 @@ struct tcp_opt {
+ 	__u8	delayed_acks;
+ 	__u16	user_mss;  	/* mss requested by user in ioctl */
+ 
++/*
++ *	What the path delivers, see tcp_path_update.  All zero at first.
++ */
++	__u32	path_delivered;	/* Packets that arrived over there	*/
++	__u32	path_seen;	/* The same, at the last ack		*/
++	__u32	path_newest;	/* Send time of the newest of them	*/
++	__u32	path_lost;	/* Retransmissions in this round	*/
++	__u32	path_start;	/* When this round began		*/
++	__u32	path_start_delivered;
++	__u32	path_rtt;	/* Shortest round trip, in ticks	*/
++	__u32	path_rtt_now;	/* Shortest one lately			*/
++	__u32	path_rtt_stamp;
++	__u32	path_packets[2]; /* Most packets in one path_rtt, in the
++				    latest rounds and those before	*/
++	__u8	path_rounds;
++	__u8	path_crowded;	/* So many rounds without pushing	*/
++	__u8	path_flat;	/* Rounds that did not bring more	*/
++	__u32	path_best;	/* What they are compared with		*/
++
+ 	/* Two commonly used timers in both sender and receiver paths. */
+  	struct timer_list	retransmit_timer;	/* Resend (no ack)	*/
+  	struct timer_list	delack_timer;		/* Ack delay 		*/
+diff --git a/pfinet/linux-src/include/net/tcp.h b/pfinet/linux-src/include/net/tcp.h
+index b95bd20..8e07cc0 100644
+--- a/pfinet/linux-src/include/net/tcp.h
++++ b/pfinet/linux-src/include/net/tcp.h
+@@ -703,11 +703,52 @@ static __inline__ int tcp_raise_window(struct sock *sk)
+  * as well, however we keep track of that using different
+  * units so a conversion is necessary.  -DaveM
+  */
++/* On a long path, a lost packet says little about how much the path can
++ * carry, and halving the window for each of them leaves next to nothing.  So
++ * we measure what arrives over there (tcp_path_update), and do not go below
++ * that.  Nearby, nothing changes.
++ */
++#define TCP_LONG_PATH	(3*HZ/100)
++#define TCP_PATH_SNDBUF	(2*1024*1024)
++
++static __inline__ int tcp_long_path(struct tcp_opt *tp)
++{
++	return tp->sack_ok && tp->tstamp_ok && tp->path_rtt >= TCP_LONG_PATH;
++}
++
++/* So many packets arrive in one round trip without a queue.  */
++static __inline__ __u32 tcp_path_packets(struct tcp_opt *tp)
++{
++	return tcp_long_path(tp) ? max(tp->path_packets[0], tp->path_packets[1]) : 0;
++}
++
++/* The least window.  Twice of what arrives as long as that brings more, later
++ * half as much again, so that we notice when the path can carry more and the
++ * queue on the way stays short.  Nothing on top when the path is crowded.
++ */
++static __inline__ __u32 tcp_least_cwnd(struct tcp_opt *tp)
++{
++	__u32 packets = tcp_path_packets(tp);
++
++	if (tp->path_crowded)
++		return packets;
++	return packets + (tp->path_flat < 3 ? packets : packets >> 1);
++}
++
+ static __inline__ __u32 tcp_recalc_ssthresh(struct tcp_opt *tp)
+ {
+ 	__u32 snd_wnd_packets = tp->snd_wnd / max(tp->mss_cache, 1);
++	__u32 half = max(min(snd_wnd_packets, tp->snd_cwnd) >> 1, 2);
++
++	return max(half, tcp_path_packets(tp));
++}
++
++/* The window after a loss.  */
++static __inline__ __u32 tcp_cwnd_after_loss(struct tcp_opt *tp)
++{
++	__u32 least = tcp_least_cwnd(tp);
+ 
+-	return max(min(snd_wnd_packets, tp->snd_cwnd) >> 1, 2);
++	return max(tp->snd_ssthresh, min(tp->snd_cwnd, least));
+ }
+ 
+ /* TCP timestamps are only 32-bits, this causes a slight
+diff --git a/pfinet/linux-src/net/ipv4/tcp_input.c b/pfinet/linux-src/net/ipv4/tcp_input.c
+index 9fd25b8..dc6a215 100644
+--- a/pfinet/linux-src/net/ipv4/tcp_input.c
++++ b/pfinet/linux-src/net/ipv4/tcp_input.c
+@@ -289,6 +289,21 @@ static void tcp_reset(struct sock *sk)
+ 		sk->state_change(sk);
+ }
+ 
++/* SKB is known to have arrived, for the first time. */
++static __inline__ void tcp_path_arrived(struct tcp_opt *tp, struct sk_buff *skb)
++{
++	__u32 when = TCP_SKB_CB(skb)->when;
++
++	tp->path_delivered++;
++
++	/* After a retransmission it may be the first copy that arrived. */
++	if((TCP_SKB_CB(skb)->sacked & TCPCB_SACKED_RETRANS) &&
++	   tcp_time_stamp - when < tp->path_rtt)
++		return;
++	if(tp->path_newest == 0 || after(when, tp->path_newest))
++		tp->path_newest = when;
++}
++
+ /* This tags the retransmission queue when SACKs arrive. */
+ static void tcp_sacktag_write_queue(struct sock *sk, struct tcp_sack_block *sp, int nsacks)
+ {
+@@ -316,10 +331,17 @@ static void tcp_sacktag_write_queue(struct sock *sk, struct tcp_sack_block *sp,
+ 			fack_count++;
+ 			if(!after(start_seq, TCP_SKB_CB(skb)->seq) &&
+ 			   !before(end_seq, TCP_SKB_CB(skb)->end_seq)) {
+-				/* If this was a retransmitted frame, account for it. */
++				/* If this was a retransmitted frame, account for it.
++				 * On a long path only once: the same block comes
++				 * many times.
++				 */
+ 				if((TCP_SKB_CB(skb)->sacked & TCPCB_SACKED_RETRANS) &&
++				   (!(TCP_SKB_CB(skb)->sacked & TCPCB_SACKED_ACKED) ||
++				    !tcp_long_path(tp)) &&
+ 				   tp->retrans_out)
+ 					tp->retrans_out--;
++				if(!(TCP_SKB_CB(skb)->sacked & TCPCB_SACKED_ACKED))
++					tcp_path_arrived(tp, skb);
+ 				TCP_SKB_CB(skb)->sacked |= TCPCB_SACKED_ACKED;
+ 
+ 				/* RULE: All new SACKs will either decrease retrans_out
+@@ -462,7 +484,7 @@ static __inline__ int tcp_fast_parse_options(struct sock *sk, struct tcphdr *th,
+ static __inline__ void clear_fast_retransmit(struct tcp_opt *tp)
+ {
+ 	if (tp->dup_acks > 3)
+-		tp->snd_cwnd = (tp->snd_ssthresh);
++		tp->snd_cwnd = tcp_cwnd_after_loss(tp);
+ 
+ 	tp->dup_acks = 0;
+ }
+@@ -495,7 +517,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
+ 			tp->dup_acks++;
+ 			if ((tp->fackets_out > 3) || (tp->dup_acks == 3)) {
+                                 tp->snd_ssthresh = tcp_recalc_ssthresh(tp);
+-                                tp->snd_cwnd = (tp->snd_ssthresh + 3);
++                                tp->snd_cwnd = tcp_cwnd_after_loss(tp) + 3;
+ 				tp->high_seq = tp->snd_nxt;
+ 				if(!tp->fackets_out)
+ 					tcp_retransmit_skb(sk,
+@@ -504,7 +526,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
+ 					tcp_fack_retransmit(sk);
+                                 tcp_reset_xmit_timer(sk, TIME_RETRANS, tp->rto);
+ 			}
+-		} else if (++tp->dup_acks > 3) {
++		} else if (tp->dup_acks >= 200 || ++tp->dup_acks > 3) {
+ 			/* 2. Each time another duplicate ACK arrives, increment 
+ 			 * cwnd by the segment size. [...] Transmit a packet...
+ 			 *
+@@ -599,6 +621,94 @@ static __inline__ void tcp_cong_avoid(struct tcp_opt *tp)
+         }       
+ }
+ 
++/* Measure what the path delivers, and keep the window from falling below it.
++ * A round is one round trip.  The best of the last five to ten rounds counts,
++ * so that a few lost packets or a pause do not matter.  Rounds in which the
++ * program had nothing more to send only count if they were better.
++ */
++static void tcp_path_update(struct sock *sk, struct tcp_opt *tp)
++{
++	__u32 now = tcp_time_stamp;
++	__u32 fresh = tp->path_delivered - tp->path_seen;
++	__u32 round = max(tp->srtt >> 3, tp->path_rtt);
++	__u32 took = now - tp->path_start;
++	__u32 least;
++
++	tp->path_seen = tp->path_delivered;
++	if(!tcp_long_path(tp))
++		return;
++
++	if(tp->path_start == 0 || took > 4 * round) {
++		tp->path_start = now ? now : 1;
++		tp->path_start_delivered = tp->path_delivered;
++		tp->path_lost = 0;
++	} else if(took >= round) {
++		__u32 got = tp->path_delivered - tp->path_start_delivered;
++		__u32 packets = got * tp->path_rtt / took;
++
++		if(tp->send_head != NULL && ++tp->path_rounds >= 5) {
++			tp->path_rounds = 0;
++			tp->path_packets[1] = tp->path_packets[0];
++			tp->path_packets[0] = 0;
++		}
++		if(packets > tp->path_packets[0])
++			tp->path_packets[0] = packets;
++
++		if(packets > tp->path_best + (tp->path_best >> 2)) {
++			tp->path_best = packets;
++			tp->path_flat = 0;
++		} else if(tp->send_head != NULL && tp->path_flat < 3)
++			tp->path_flat++;
++
++		/* More than one in five lost: that is a crowd, not chance.  */
++		if(got > 10 && tp->path_lost * 5 > got + tp->path_lost)
++			tp->path_crowded = 10;
++		else if(tp->path_crowded)
++			tp->path_crowded--;
++
++		tp->path_start = now ? now : 1;
++		tp->path_start_delivered = tp->path_delivered;
++		tp->path_lost = 0;
++	}
++
++	if(fresh == 0)
++		return;
++	least = tcp_least_cwnd(tp);
++
++	/* What arrived behind a lost packet stays in our buffer until the lost
++	 * one is there too, so there must be room for more than one window.
++	 */
++	if(least > 16 && sk->sndbuf < TCP_PATH_SNDBUF) {
++		int room = min(3 * least * (tp->mss_cache + 512), TCP_PATH_SNDBUF);
++
++		if(sk->sndbuf < room)
++			sk->sndbuf = room;
++	}
++
++	if(tp->retransmits)
++		/* The timer fired, but the path is alive: fill it again.  */
++		tp->snd_cwnd = max(tp->snd_cwnd, tcp_path_packets(tp));
++	else if(tp->snd_cwnd < least)
++		tp->snd_cwnd = min(least, tp->snd_cwnd + fresh);
++}
++
++/* The shortest round trip.  It is kept for good, unless the path has become
++ * much longer.  Too short only means a smaller window.
++ */
++static __inline__ void tcp_path_rtt(struct tcp_opt *tp, __u32 rtt)
++{
++	if(tp->path_rtt == 0 || rtt < tp->path_rtt)
++		tp->path_rtt = max(rtt, 1);
++	if(tp->path_rtt_now == 0 || rtt < tp->path_rtt_now)
++		tp->path_rtt_now = max(rtt, 1);
++	if(tcp_time_stamp - tp->path_rtt_stamp > 60*HZ) {
++		if(tp->path_rtt_now > 4 * tp->path_rtt)
++			tp->path_rtt = tp->path_rtt_now / 2;
++		tp->path_rtt_now = 0;
++		tp->path_rtt_stamp = tcp_time_stamp;
++	}
++}
++
+ /* Remove acknowledged frames from the retransmission queue. */
+ static int tcp_clean_rtx_queue(struct sock *sk, __u32 ack,
+ 			       __u32 *seq, __u32 *seq_rtt)
+@@ -633,8 +743,12 @@ static int tcp_clean_rtx_queue(struct sock *sk, __u32 ack,
+ 		 * connection startup slow start one packet too
+ 		 * quickly.  This is severely frowned upon behavior.
+ 		 */
+-		if((sacked & TCPCB_SACKED_RETRANS) && tp->retrans_out)
++		if((sacked & TCPCB_SACKED_RETRANS) &&
++		   (!(sacked & TCPCB_SACKED_ACKED) || !tcp_long_path(tp)) &&
++		   tp->retrans_out)
+ 			tp->retrans_out--;
++		if(!(sacked & TCPCB_SACKED_ACKED))
++			tcp_path_arrived(tp, skb);
+ 		if(!(scb->flags & TCPCB_FLAG_SYN)) {
+ 			acked |= FLAG_DATA_ACKED;
+ 			if(sacked & TCPCB_SACKED_RETRANS)
+@@ -723,6 +837,7 @@ static void tcp_ack_saw_tstamp(struct sock *sk, struct tcp_opt *tp,
+ 
+ 	seq_rtt = tcp_time_stamp - tp->rcv_tsecr;
+ 	tcp_rtt_estimator(tp, seq_rtt);
++	tcp_path_rtt(tp, seq_rtt);
+ 	if (tp->retransmits) {
+ 		if (tp->packets_out == 0) {
+ 			tp->retransmits = 0;
+@@ -864,6 +979,8 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
+ 		}
+ 	}
+ 
++	tcp_path_update(sk, tp);
++
+ 	if (tp->packets_out) {
+ 		if (flag & FLAG_DATA_ACKED)
+ 			tcp_ack_packets_out(sk, tp);
+diff --git a/pfinet/linux-src/net/ipv4/tcp_output.c b/pfinet/linux-src/net/ipv4/tcp_output.c
+index a15b7b3..1d8c6a7 100644
+--- a/pfinet/linux-src/net/ipv4/tcp_output.c
++++ b/pfinet/linux-src/net/ipv4/tcp_output.c
+@@ -616,6 +616,7 @@ int tcp_retransmit_skb(struct sock *sk, struct sk_buff *skb)
+ 	/* Ok, we're gonna send it out, update state. */
+ 	TCP_SKB_CB(skb)->sacked |= TCPCB_SACKED_RETRANS;
+ 	tp->retrans_out++;
++	tp->path_lost++;
+ 
+ 	/* Make a copy, if the first transmission SKB clone we made
+ 	 * is still in somebody's hands, else make a clone.
+@@ -680,6 +681,18 @@ void tcp_xmit_retransmit_queue(struct sock *sk)
+ 	}
+ }
+ 
++/* Was the retransmission of SKB lost as well?  Yes, if something that we sent
++ * later has arrived, and the answer is overdue.  Without this only the
++ * retransmit timer would help, and it starts from nothing again.
++ */
++static __inline__ int tcp_retransmit_lost(struct tcp_opt *tp, struct sk_buff *skb)
++{
++	__u32 when = TCP_SKB_CB(skb)->when;
++
++	return tcp_long_path(tp) && after(tp->path_newest, when) &&
++		tcp_time_stamp - when > (tp->srtt >> 3) + (tp->mdev >> 1) + 2;
++}
++
+ /* Using FACK information, retransmit all missing frames at the receiver
+  * up to the forward most SACK'd packet (tp->fackets_out) if the packet
+  * has not been retransmitted already.
+@@ -695,8 +708,14 @@ void tcp_fack_retransmit(struct sock *sk)
+ 	      (skb != (struct sk_buff *)&sk->write_queue)) {
+ 		__u8 sacked = TCP_SKB_CB(skb)->sacked;
+ 
+-		if(sacked & (TCPCB_SACKED_ACKED | TCPCB_SACKED_RETRANS))
++		if(sacked & TCPCB_SACKED_ACKED)
+ 			goto next_packet;
++		if(sacked & TCPCB_SACKED_RETRANS) {
++			if(!tcp_retransmit_lost(tp, skb))
++				goto next_packet;
++			if(tp->retrans_out)
++				tp->retrans_out--;
++		}
+ 
+ 		/* Ok, retransmit it. */
+ 		if(tcp_retransmit_skb(sk, skb))
+-- 
+2.53.0
+

@@ -127,6 +127,33 @@ the test found it 117 times in 540,000.
 
 **What it does not do:** it does not bring `stat` near macOS, which needs 0.5. For that the question itself must need fewer messages. The patch is not in a release yet.
 
+## A picture over a long line
+
+State of this section: the repair is tested on an artificial line. Missing: a real one, and a release that carries it.
+
+A remote desktop from another continent was slow in a way no faster computer would cure. The network programs of the Hurd all use one server, `pfinet`, and its TCP was taken from Linux 2.2.12 [34]. TCP has to guess how much a line can
+carry. That code guesses from lost packets: one lost, so the line is full, so send half as much. In a cable that is nearly always right. On a line of 270 milliseconds that loses a few packets in a hundred by chance, it is nearly
+always wrong, and the sender never recovers before the next loss.
+
+It is no fault of the Hurd alone. On the same line, Linux with its older methods is just as slow. What makes Linux quick there is BBR, from Google: "packet loss is not equivalent to congestion", so measure what arrives instead [35].
+
+The first patch brings a small form of that idea into pfinet. On long lines it counts how many packets arrive in each round trip and does not fall below that number, whatever gets lost.
+
+| 270 ms, 7 packets in 100 lost | Before | After | Linux with BBR |
+|---|---|---|---|
+| a picture of 150 KB, the middle one of 20 | 7.0 s | 1.1 s | 1.0 s |
+| a long transfer | 169 kbit/s | 2256 kbit/s | 5300 kbit/s |
+
+**The silence after the loss.** Speed was only half of it. Some transfers stopped for many seconds and then went on as if nothing had happened. When a packet is lost, TCP waits for a moment and sends it again; how long it waits follows from the round
+trip it has measured. The old code measured nothing at the moment a connection was accepted, so it began with a cautious 3 seconds, and doubled that after each failure: 6, 12, 24. And when the packet sent again was lost as well, it tried with one single packet and doubled
+again. Two smaller patches repair both: one measures from the first packet, the other sends a few packets instead of one and keeps its patience for a line that really is crowded.
+
+**The test that changed the patch.** A sender that ignores losses can do harm: when a line really is full, pushing on makes it worse for everybody. So the same test ran on a narrow line with no chance losses at all. The first version was *slower*
+there than the old code, 1016 against 1332 kbit/s, because it kept too much on the way. Now it sends twice of what arrives only while that brings more, and half as much again later; and when more than one packet in five is lost, nothing on top.
+With all three patches it gets 1526 to 1742. Beside an old sender on the same line it still takes more than its half, as BBR does.
+
+*Lesson:* the line that made us look was not the one that found the mistake.
+
 ## The plan, by what a person would notice
 
 | | What | State |

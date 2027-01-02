@@ -1,0 +1,37 @@
+From b8d2a3d739d6b2777f29b5ff61f1cdbc8aea6e73 Mon Sep 17 00:00:00 2001
+From: Cong Zhang <13283869+congzhangzh@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 01:05:41 -0500
+Subject: [PATCH] pfinet: Measure the round trip when a connection is accepted
+
+A connection that was accepted had no measured round trip until data was
+confirmed.  If the first packets got lost, the timer started at 3 seconds,
+then 6, 12, 24.  Take the measurement from the packet that completes the
+handshake, when it carries a timestamp.
+---
+ pfinet/linux-src/net/ipv4/tcp_input.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/pfinet/linux-src/net/ipv4/tcp_input.c b/pfinet/linux-src/net/ipv4/tcp_input.c
+index dc6a215..08f3dcf 100644
+--- a/pfinet/linux-src/net/ipv4/tcp_input.c
++++ b/pfinet/linux-src/net/ipv4/tcp_input.c
+@@ -2470,6 +2470,16 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
+ 				tp->snd_wl1 = TCP_SKB_CB(skb)->seq;
+ 				tp->snd_wl2 = TCP_SKB_CB(skb)->ack_seq;
+ 
++				/* To tcp_ack this was no new ack, so it did
++				 * not measure the round trip.  Without one
++				 * the first lost packet costs three seconds,
++				 * and the next ones more.
++				 */
++				if(tp->saw_tstamp && tp->rcv_tsecr &&
++				   tp->srtt == 0)
++					tcp_ack_saw_tstamp(sk, tp, 0, 0,
++							   FLAG_DATA_ACKED);
++
+ 			} else {
+ 				SOCK_DEBUG(sk, "bad ack\n");
+ 				return 1;
+-- 
+2.53.0
+
