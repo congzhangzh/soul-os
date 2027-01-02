@@ -54,7 +54,7 @@ jobs:
       - name: The disk to give away, started as a stranger does
         run: |
           mv out/desktop.qcow2 out/desktop.first.qcow2; PUBLIC=1 ./desktop.sh; ./pack.sh soul-os-hurd
-          sudo apt-get install -y -q qemu-system-x86 > /dev/null; cp out/soul-os-hurd.qcow2 out/try.qcow2; sudo chown "$USER" out/try.qcow2
+          sudo apt-get update -q > /dev/null; sudo apt-get install -y -q qemu-system-x86 > /dev/null; cp out/soul-os-hurd.qcow2 out/try.qcow2; sudo chown "$USER" out/try.qcow2
           sh soul-os.sh out/try.qcow2 > out/try.run.log 2>&1 & q=$!
           printf '#!/bin/sh\necho soul\n' > out/ask; chmod 755 out/ask; export SSH_ASKPASS=$PWD/out/ask SSH_ASKPASS_REQUIRE=force
           h() { ssh -p 2226 -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 -o LogLevel=ERROR soul@127.0.0.1 "$@" < /dev/null; }
