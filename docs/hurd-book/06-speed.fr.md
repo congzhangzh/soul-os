@@ -127,6 +127,49 @@ le test l'a trouvé 117 fois sur 540 000.
 
 **Ce que cela ne fait pas :** cela n'amène pas `stat` près de macOS, à qui il faut 0,5. Pour cela, c'est la question elle-même qui doit demander moins de messages. Le correctif n'est encore dans aucune version publiée.
 
+## Une image sur une longue ligne
+
+État de cette section : réparé, testé sur une ligne artificielle et sur une vraie. Il manque : un long passage, une machine à un seul processeur sur la vraie ligne, et un disque tout prêt qui l'emporte.
+
+Un bureau à distance depuis un autre continent était lent d'une manière qu'aucun ordinateur plus rapide ne guérirait. Les programmes réseau du Hurd utilisent tous un même serveur, `pfinet`, et son TCP vient de Linux 2.2.12 [35]. TCP doit deviner combien une ligne peut
+porter. Ce code le devine d'après les paquets perdus : un paquet perdu, donc la ligne est pleine, donc envoyer deux fois moins. Dans un câble, c'est presque toujours juste. Sur une ligne de 270 millisecondes qui perd par hasard quelques paquets sur cent, c'est presque
+toujours faux, et l'émetteur ne se remet jamais avant la perte suivante.
+
+Ce n'est pas un défaut du seul Hurd. Sur la même ligne, Linux avec ses anciennes méthodes est tout aussi lent. Ce qui y rend Linux rapide, c'est BBR, de Google : « une perte de paquets n'équivaut pas à une congestion », mesurons donc plutôt ce qui arrive [36].
+
+Le premier correctif apporte à pfinet une petite forme de cette idée. Sur les longues lignes, il compte combien de paquets arrivent à chaque aller-retour et ne descend pas au-dessous de ce nombre, quoi qu'il se perde.
+
+| 270 ms, 7 paquets perdus sur 100 | Avant | Après | Linux avec BBR |
+|---|---|---|---|
+| une image de 150 Ko, celle du milieu sur 20 | 7,0 s | 1,1 s | 1,0 s |
+| un long transfert | 169 kbit/s | 2256 kbit/s | 5300 kbit/s |
+
+**Le silence après la perte.** La vitesse n'était que la moitié de l'affaire. Certains transferts s'arrêtaient pendant de longues secondes, puis reprenaient comme si de rien n'était. Quand un paquet est perdu, TCP attend un moment et l'envoie de nouveau ; la durée de cette attente découle de l'aller-retour
+qu'il a mesuré. L'ancien code ne mesurait rien au moment où une connexion était acceptée ; il commençait donc par 3 secondes prudentes, et doublait après chaque échec : 6, 12, 24. Et quand le paquet renvoyé se perdait lui aussi, il essayait avec un seul paquet et doublait
+encore. Deux correctifs plus petits réparent les deux : l'un mesure dès le premier paquet, l'autre envoie quelques paquets au lieu d'un et garde sa patience pour une ligne vraiment encombrée.
+
+**Le test qui a changé le correctif.** Un émetteur qui ignore les pertes peut faire du mal : quand une ligne est vraiment pleine, continuer à pousser aggrave les choses pour tout le monde. Le même test a donc tourné sur une ligne étroite, sans aucune perte due au hasard. La première version y était *plus lente*
+que l'ancien code, 1016 contre 1332 kbit/s, parce qu'elle gardait trop de paquets en route. Maintenant, elle envoie le double de ce qui arrive seulement tant que cela rapporte davantage, et une fois et demie ensuite ; et quand plus d'un paquet sur cinq se perd, rien en plus.
+Avec les trois correctifs, elle obtient de 1526 à 1742. À côté d'un ancien émetteur sur la même ligne, elle prend encore plus que sa moitié, comme le fait BBR.
+
+*Leçon :* la ligne qui nous a fait chercher n'est pas celle qui a trouvé l'erreur.
+
+**Bon sur la ligne de test, mauvais sur la vraie.** Puis est venue la vraie ligne : une machine virtuelle, un serveur lointain, 200 millisecondes, et un VPN entre les deux. Les premiers fichiers sont bien passés, puis plus aucun. Le défaut n'était pas dans le nouveau code. Quand le programme du VPN
+prend un paquet dans le tunnel, `pfinet` libère le paquet et réveille tous ceux qui attendent de la place. Il le faisait sans le verrou qui garde son TCP. Un fil d'exécution réveillé regardait, ne trouvait rien à faire et se recouchait, et le même appel le réveillait encore, sans fin. Un
+processeur était occupé à cela, et la machine entière était en retard : une pause de 10 millisecondes prenait jusqu'à 1,3 seconde. L'ancien code a les mêmes lignes. La réparation tient en quelques lignes : prendre le verrou.
+
+| 1,5 Mo sur la vraie ligne | Complets |
+|---|---|
+| le `pfinet` de Debian | 1 sur 4 en moins de 90 secondes |
+| avec le verrou seulement | 1 sur 5 en moins de 25 à 30 secondes ; plus aucune pause en retard |
+| avec les trois correctifs de TCP seulement, après chacun des deux démarrages | 2 bons, puis 2 coupés |
+| avec les quatre | 15 sur 15, en 8 à 18 secondes |
+| une machine Linux sur la même ligne | tous, en 4 à 9 secondes |
+
+On ne sait pas pourquoi les premiers fichiers sont passés.
+
+*Leçon :* la ligne de test passait par la carte réseau, la vraie par le tunnel. Un test qui laisse de côté une partie du chemin ne dit rien de cette partie.
+
 ## Le plan, selon ce qu'une personne remarquerait
 
 | | Quoi | État |

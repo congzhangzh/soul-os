@@ -36,3 +36,5 @@
 32. FreeBSD Handbook: *Linux Binary Compatibility.* https://docs.freebsd.org/en/books/handbook/linuxemu/
 33. Apple: *Kernel Programming Guide, Mach Overview* （一份关于 OS X 的存档文本）。 https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/KernelProgramming/Mach/Mach.html
 34. GNU GRUB: *The Multiboot2 Specification.* https://www.gnu.org/software/grub/manual/multiboot2/multiboot.html
+35. GNU Hurd: *pfinet/README*，在 hurd 软件包的源码里，0.9.git20261028（“initially version 2.2.12 of Linux”）。
+36. N. Cardwell, Y. Cheng, S. Hassas Yeganeh, V. Jacobson: *BBR Congestion Control.* Internet-Draft 00，2017 年 7 月。 https://www.ietf.org/archive/id/draft-cardwell-iccrg-bbr-congestion-control-00.txt （看的是摘要和引言）

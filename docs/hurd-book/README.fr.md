@@ -20,7 +20,7 @@ Il est fini quand le travail l'est. Ce qui est sorti, et quand, est raconté ail
 | [3. Comment cela fonctionne](03-how-it-works.fr.md) | chaque couche : ce qui manquait, ce que nous avons fait, le piège, la preuve, la limite | complet pour ce qui existe |
 | [4. Quatre voies pour démarrer un Hurd](04-start.fr.md) | de rien à une connexion, chacune en une commande | à moitié : trois voies prouvées, dont deux sur une machine vierge, et le bureau par un script ; la quatrième est ouverte |
 | [5. Vivre avec les logiciels de tous les autres](05-compatibility.fr.md) | pourquoi une seule couche commune vaut mieux qu'un correctif dans chaque programme ; Python et uv en exemple | à moitié : uv tourne ; les autres outils, et la bibliothèque C, sont ouverts |
-| [6. La vitesse](06-speed.fr.md) | le Hurd, Linux et macOS dans un même test ; où passe le temps et ce qui sera fait | à moitié : l'horloge réparée, mesurée et testée ; la création de fichiers mesurée, mais pas encore sûre ; la lecture et l'usage de plusieurs processeurs ouverts |
+| [6. La vitesse](06-speed.fr.md) | le Hurd, Linux et macOS dans un même test ; où passe le temps et ce qui sera fait | à moitié : l'horloge et le réseau sur une longue ligne réparés, mesurés et testés ; la création de fichiers mesurée, mais pas encore sûre ; la lecture et l'usage de plusieurs processeurs ouverts |
 | [7. Et ensuite](07-future.fr.md) | le plan, dans l'ordre, et comment aider | complet, et changeant |
 | [Sources](sources.fr.md) | tous les travaux cités | |
 

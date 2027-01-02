@@ -36,3 +36,5 @@ Chacune a été ouverte le 1er ou le 2 janvier 2027, sauf si une note dit autre 
 32. FreeBSD Handbook : *Linux Binary Compatibility.* https://docs.freebsd.org/en/books/handbook/linuxemu/
 33. Apple : *Kernel Programming Guide, Mach Overview* (un texte archivé sur OS X). https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/KernelProgramming/Mach/Mach.html
 34. GNU GRUB : *The Multiboot2 Specification.* https://www.gnu.org/software/grub/manual/multiboot2/multiboot.html
+35. GNU Hurd : *pfinet/README* dans la source du paquet hurd, 0.9.git20261028 (« initially version 2.2.12 of Linux »).
+36. N. Cardwell, Y. Cheng, S. Hassas Yeganeh, V. Jacobson : *BBR Congestion Control.* Internet-Draft 00, juillet 2017. https://www.ietf.org/archive/id/draft-cardwell-iccrg-bbr-congestion-control-00.txt (le résumé et l'introduction)
