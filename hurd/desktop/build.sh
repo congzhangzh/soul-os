@@ -48,6 +48,10 @@ install -m 755 "$here/soul-screen" /usr/local/bin/soul-screen
 say "the archive"
 list=/usr/local/share/doc/hurd-desktop; mkdir -p $list; cp "$here/sources.list.txt" $list/
 grep -v '^#' "$here/sources.list.txt" | while IFS='|' read -r file _; do n=${file%.tar.*}; for l in "$n"/COPYING* "$n"/LICENSE*; do [ ! -f "$l" ] || install -D -m 644 "$l" "$list/$n/$(basename "$l")"; done; done
+# libdrm has no licence file: its notices are the comments at the head of the five files that the library is made of
+mkdir -p $list/libdrm-2.4.134; for f in xf86drm.c xf86drmHash.c xf86drmRandom.c xf86drmSL.c xf86drmMode.c; do echo "$f"; sed '/^#include/,$d' "libdrm-2.4.134/$f"; done > $list/libdrm-2.4.134/LICENSE
+# no part goes out without the words of its licence
+grep -v '^#' "$here/sources.list.txt" | while IFS='|' read -r file _; do case $file in *.tar.*) ls "$list/${file%.tar.*}"/* > /dev/null || { echo "no licence text for $file" >&2; exit 1; } ;; esac; done
 # the Debian packages that the programs need, found by asking the programs
 find /usr/local /opt/soul -type f \( -name '*.so*' -o -perm -100 \) -print0 | { xargs -0 -n 1 ldd 2>/dev/null || true; } | awk '$3 ~ "^/(usr/)?lib/" {print $3}' | sort -u | xargs -n 1 readlink -f | sort -u |
     while read -r l; do dpkg -S "$l" 2>/dev/null || dpkg -S "${l#/usr}" 2>/dev/null || true; done | sed 's/:.*//' | sort -u > packages.txt
