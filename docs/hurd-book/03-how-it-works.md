@@ -100,10 +100,10 @@ small starter, `soul-seat`, opens them, becomes the user and runs the desktop wi
 
 **Missing.** Debian builds GTK for the Hurd with X11 only.
 
-**Done.** GTK built for Wayland, with one header. In Soul itself about twenty changed lines: Python removes a socket's file at the end by asking the socket for its path, which the Hurd does not tell;
+**Done.** GTK built for Wayland, with one header. In Soul itself 16 changed lines: Python removes a socket's file at the end by asking the socket for its path, which the Hurd does not tell;
 two calls in the C core exist only on Linux; and `soul hurd` starts it on the machine's own screen.
 
-**Worth noticing.** A complete desktop needed 71 changed lines. The driver for its screen, far below, is more than a thousand. That is the rule of this book at work: the change had already been made further down.
+**Worth noticing.** A complete desktop needed a patch of 71 lines, and only 16 of them are changes. The server for its screen, far below, has more than a thousand. That is the rule of this book at work: the change had already been made further down.
 
 ## 3.5 A desktop for somebody far away
 
