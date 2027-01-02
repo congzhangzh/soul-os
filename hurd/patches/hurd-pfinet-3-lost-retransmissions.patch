@@ -1,0 +1,85 @@
+From 0e10736f4833e764f53662a8781267acc3a32d06 Mon Sep 17 00:00:00 2001
+From: Cong Zhang <13283869+congzhangzh@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 01:36:13 -0500
+Subject: [PATCH] pfinet: Do not fall silent when a retransmission is lost on a
+ long path
+
+On a long path that loses packets by chance, a retransmission gets lost too.
+Then one packet was sent, and after each failure the wait was doubled: the
+path was silent for up to a minute.
+
+Send up to a few packets instead, and wait longer only after six failures
+in a row.  Not when round trips take twice the shortest one or more: then
+there is a queue, and the path is crowded.
+
+An ack may echo a timestamp from before such a pause.  Do not take the whole
+pause for a round trip.
+---
+ pfinet/linux-src/net/ipv4/tcp_input.c |  9 ++++++++-
+ pfinet/linux-src/net/ipv4/tcp_timer.c | 18 ++++++++++++++++++
+ 2 files changed, 26 insertions(+), 1 deletion(-)
+
+diff --git a/pfinet/linux-src/net/ipv4/tcp_input.c b/pfinet/linux-src/net/ipv4/tcp_input.c
+index 08f3dcf..bb530b6 100644
+--- a/pfinet/linux-src/net/ipv4/tcp_input.c
++++ b/pfinet/linux-src/net/ipv4/tcp_input.c
+@@ -836,8 +836,15 @@ static void tcp_ack_saw_tstamp(struct sock *sk, struct tcp_opt *tp,
+ 		return;
+ 
+ 	seq_rtt = tcp_time_stamp - tp->rcv_tsecr;
+-	tcp_rtt_estimator(tp, seq_rtt);
+ 	tcp_path_rtt(tp, seq_rtt);
++
++	/* When the ack itself was lost, the next one may still echo the time
++	 * stamp from before the pause, and the pause would count as a round
++	 * trip.  Believe it only step by step.
++	 */
++	if (tcp_long_path(tp) && (flag & FLAG_RETRANS_DATA_ACKED) && tp->srtt)
++		seq_rtt = min(seq_rtt, (tp->srtt >> 3) + (tp->srtt >> 4) + 1);
++	tcp_rtt_estimator(tp, seq_rtt);
+ 	if (tp->retransmits) {
+ 		if (tp->packets_out == 0) {
+ 			tp->retransmits = 0;
+diff --git a/pfinet/linux-src/net/ipv4/tcp_timer.c b/pfinet/linux-src/net/ipv4/tcp_timer.c
+index 7529a44..c27091e 100644
+--- a/pfinet/linux-src/net/ipv4/tcp_timer.c
++++ b/pfinet/linux-src/net/ipv4/tcp_timer.c
+@@ -396,6 +396,7 @@ void tcp_retransmit_timer(unsigned long data)
+ {
+ 	struct sock *sk = (struct sock*)data;
+ 	struct tcp_opt *tp = &sk->tp_pinfo.af_tcp;
++	int chance;
+ 
+ 	/* We are reset. We will send no more retransmits. */
+ 	if(sk->zapped) {
+@@ -446,10 +447,27 @@ void tcp_retransmit_timer(unsigned long data)
+ 		tp->snd_cwnd = 1;
+ 	}
+ 
++	/* On a long path that loses packets by chance, the timer fires because
++	 * a retransmission or its ack was lost too.  One packet, and twice the
++	 * time after each failure, would leave the path silent for a minute.
++	 * So send a few packets, of which one will get through, and wait longer
++	 * only after six failures in a row.  Not when round trips take twice the
++	 * shortest one or more: then there is a queue, and the path is crowded.
++	 */
++	chance = tcp_path_packets(tp) > 0 && tp->retransmits < 6 &&
++		(tp->srtt >> 3) < 2 * tp->path_rtt;
++
+ 	tp->retransmits++;
+ 
+ 	tp->dup_acks = 0;
+ 	tp->high_seq = tp->snd_nxt;
++	if (chance) {
++		tp->snd_cwnd = max(tp->snd_cwnd, 4);
++		tcp_xmit_retransmit_queue(sk);
++		tcp_reset_xmit_timer(sk, TIME_RETRANS, tp->rto);
++		tcp_write_timeout(sk);
++		return;
++	}
+ 	tcp_retransmit_skb(sk, skb_peek(&sk->write_queue));
+ 
+ 	/* Increase the timeout each time we retransmit.  Note that
+-- 
+2.53.0
+

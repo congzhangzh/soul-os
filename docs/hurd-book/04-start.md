@@ -1,6 +1,6 @@
 # 4. Four ways to start a Hurd
 
-State: half. Ways 1, 2 and 3 are proved from nothing to a login. Way 4 has shown the installer, and was not followed to the end.
+State: half. Ways 1, 2 and 3 are proved from nothing to a login. Way 4 has shown the installer, and was not followed to the end. The desktop also starts from one file, in virtual machines only.
 
 A port that only its makers can start stays with its makers. So each way is one script, in [`hurd/start`](../../hurd/start), and needs Linux with Docker or Podman. KVM makes it fast.
 
@@ -64,6 +64,18 @@ A login is for people who like a login. `desktop.sh` takes a copy of way 1's dis
 - **Two things that only a fresh machine showed.** The disk has no `xz`, so the archive could not be opened there; on the machine that built it, `xz` was of course installed. And a script that asks each program for its libraries stopped
   in silence at the first file that is not a program.
 - **The limits:** the screen and the remote desktop are two sessions, a window of one does not show in the other. Sound goes over remote desktop only. The menu's *Preferences* does nothing, for there is no program to open a file with.
+
+## The desktop without a disk
+
+`live.sh` packs the finished desktop disk into one file, `soul-live.iso`, for a DVD and for a USB stick, for BIOS and for UEFI. The whole system runs in memory. It touches no disk, and it keeps nothing.
+
+**How.** GRUB loads all files through the computer's own firmware, so the Hurd needs no driver for the stick. The kernel keeps the packed system as a disk in memory. The file system's server opens it as `gunzip:device:rd0`: one store on top of another, and the upper one unpacks what the lower one gives. Both pieces were in the Hurd already, and no C was written.
+
+**Proof:** the final image started three of three times, as a DVD and as a stick, with BIOS and UEFI, and after the right password the desktop opened. It is there about half a minute after the menu. It wants 4 GB of memory.
+
+**Two things that only UEFI showed.** The kernel learns the place of the ACPI tables only through the second edition of GRUB's protocol [34]; with the first one the machine started again and again, without a word. And the console, which has no text mode there, draws letters itself and needs a font that the small disk had left out. The story of both is in the [report of the fifth batch](../batches/2027-01-02-live/technology-report.md).
+
+**The limits:** virtual machines only, and with KVM: without it the one start we tried ended with a login and a black screen. On a real computer no desktop would appear, because the server for the screen (section 3.3) knows only the card that QEMU and Bochs show. None has been tried.
 
 ## Way 4: a menu entry
 
