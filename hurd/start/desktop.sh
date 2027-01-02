@@ -1,5 +1,6 @@
 #!/bin/bash
-# The desktop on a disk of way 1:  ./1-debootstrap.sh && ./desktop.sh && ./run.sh desktop      then an RDP program to 127.0.0.1:3388, user soul, password in out/password
+# The desktop on a disk of way 1:  ./1-debootstrap.sh && ./desktop.sh && ./run.sh desktop      then an RDP program to 127.0.0.1:3388, user soul, password soul
+# PASSWORD=...: of the user soul (default: soul; only your own computer can reach the machine).  PUBLIC=1: a disk to give away, without your key for root (pack.sh)
 # It copies out/debootstrap.qcow2, starts the copy, adds Debian's packages and our archive (hurd/desktop/build.sh), and ends it. The first disk stays as it is.
 . "$(dirname "$0")/tools.sh"
 name=desktop; disk=$OUT/$name.qcow2; [ ! -e $disk ] || { echo "$disk is there already; move it away first" >&2; exit 1; }
@@ -25,18 +26,18 @@ in_hurd "set -e; export DEBIAN_FRONTEND=noninteractive
     apt-get update
     apt-get install -y --no-install-recommends \$(cat /usr/local/share/doc/hurd-desktop/packages.txt) \
         python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 dconf-cli dbus librsvg2-common adwaita-icon-theme fonts-cantarell fonts-dejavu-core xkb-data \
-        gir1.2-webkit-6.0 ca-certificates
+        gir1.2-webkit-6.0 ca-certificates sudo adduser
     rm /root/snapshot.list" > $OUT/$name.make.apt.log 2>&1 || { tail -20 $OUT/$name.make.apt.log; exit 1; }
 
 in_hurd "cd $cache; tar -c *.deb; apt-get clean" | tar -x --no-same-owner -C $keep; mine -R $keep
 
 say "3/3 your account, and the desktop starts with the machine"
-[ -s $OUT/password ] || { (umask 077; python3 -c "import secrets; print(''.join(secrets.choice('abcdefghjkmnpqrstuvwxyz23456789') for _ in range(10)))" > $OUT/password); mine $OUT/password; }
-in_hurd 'set -e; id soul > /dev/null 2>&1 || useradd -m -s /bin/bash soul; printf "soul:%s\n" "$(cat)" | chpasswd' < $OUT/password
+printf 'soul:%s\n' "${PASSWORD:-soul}" | in_hurd 'set -e; id soul > /dev/null 2>&1 || useradd -m -s /bin/bash soul; chpasswd; adduser -q soul sudo'
 in_hurd 'mkdir -p /etc/boot.d; printf "#!/bin/sh\n( sleep 6; exec /usr/local/bin/soul-rdp start ) > /var/log/soul-rdp.log 2>&1 < /dev/null &\n" > /etc/boot.d/soul-rdp; chmod 755 /etc/boot.d/soul-rdp'
 in_hurd 'set -e; mkdir -p /etc/boot.d; printf "#!/bin/sh\n( sleep 5; exec /usr/local/bin/soul-screen start ) > /dev/null 2>&1 < /dev/null &\n" > /etc/boot.d/soul-screen; chmod 755 /etc/boot.d/soul-screen
     grep -q boot.d /etc/rc.local || echo "run-parts /etc/boot.d" >> /etc/rc.local
-    rm -f /etc/ssh/ssh_host_*; sync; halt' || true
+    rm -f /etc/ssh/ssh_host_*; [ "'"${PUBLIC:-}"'" != 1 ] || { rm -rf /root/.ssh /root/.bash_history /var/log/*.log /var/cache/apt/*.bin /tmp/*; : > /etc/machine-id; rm -f /var/lib/dbus/machine-id; }
+    sync; halt' || true
 for _ in $(seq 60); do grep -aqiE 'halted|In tight loop|power off' $OUT/$name.make.log && break; kill -0 $qemu 2>/dev/null || break; sleep 1; done
 kill $qemu 2>/dev/null || true; wait $qemu 2>/dev/null || true; trap - EXIT
-mv $disk.new $disk; mine $disk $OUT/$name.make*; say "ready: $disk     ./run.sh $name, then an RDP program to 127.0.0.1:3388, user soul, password in out/password"
+mv $disk.new $disk; mine $disk $OUT/$name.make*; say "ready: $disk     ./run.sh $name, then an RDP program to 127.0.0.1:3388, user soul, password soul"

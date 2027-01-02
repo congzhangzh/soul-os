@@ -51,6 +51,18 @@ jobs:
           sudo mkdir -p out/parts; sudo cp out/hurd-desktop.tar.xz out/parts/; s=$(sha256sum < out/hurd-desktop.tar.xz | cut -d' ' -f1)
           sed -i -E "s/(part hurd-desktop.tar.xz )[0-9a-f]{64}/\1$s/" desktop.sh
           ./desktop.sh && ./test.sh desktop ./run.sh desktop
+      - name: The disk to give away, started as a stranger does
+        run: |
+          mv out/desktop.qcow2 out/desktop.first.qcow2; PUBLIC=1 ./desktop.sh; ./pack.sh soul-os-hurd
+          sudo apt-get install -y -q qemu-system-x86 > /dev/null; cp out/soul-os-hurd.qcow2 out/try.qcow2; sudo chown "$USER" out/try.qcow2
+          sh soul-os.sh out/try.qcow2 > out/try.run.log 2>&1 & q=$!
+          printf '#!/bin/sh\necho soul\n' > out/ask; chmod 755 out/ask; export SSH_ASKPASS=$PWD/out/ask SSH_ASKPASS_REQUIRE=force
+          h() { ssh -p 2226 -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 -o LogLevel=ERROR soul@127.0.0.1 "$@" < /dev/null; }
+          t=$SECONDS; until h true 2>/dev/null; do kill -0 $q; [ $((SECONDS - t)) -lt 240 ]; sleep 3; done; echo "login with the password after $((SECONDS - t)) s"
+          h 'id; uname -srm; echo soul | sudo -S -p "" id -u | grep -qx 0 && echo "sudo works"; echo soul | sudo -S -p "" sh -c "[ ! -e /root/.ssh/authorized_keys ]" && echo "no key of ours"'
+          for _ in $(seq 40); do h 'ps -eo user,args | grep -q "^soul .*[f]reerdp-shadow-cli /port"' && break; sleep 3; done; h 'ps -eo user,args | grep -E "^soul .*([f]reerdp-shadow-cli|[w]ireplumber|[c]ompositor.py)"'
+          timeout 10 bash -c 'exec 3<>/dev/tcp/127.0.0.1/3388' && echo "the RDP port answers"
+          h 'echo soul | sudo -S -p "" halt' || true; for _ in $(seq 30); do kill -0 $q 2>/dev/null || break; sleep 1; done; kill $q 2>/dev/null || true
       - if: always()
         uses: actions/upload-artifact@v6
         with:
@@ -58,5 +70,6 @@ jobs:
           path: |
             hurd/start/out/hurd-desktop.tar.xz
             hurd/start/out/build-logs.tar
+            hurd/start/out/soul-os-hurd.*
             hurd/start/out/*.log
             hurd/start/out/*.png
