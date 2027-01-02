@@ -11,7 +11,7 @@
 | the desktop on the machine's own screen was the administrator's | only root may map the card's memory and use its ports | a small server owns the card; the desktop asks it through libdrm | root → an ordinary account | the automatic test lists who runs what |
 | everybody who came by saw the desktop | it started open | it starts locked | open → a password first | wrong and right password tried by hand |
 | keyboard and mouse belong to root | the console's files know no `chown` | a starter opens them and hands the open files over | — | typed by hand, on the screen |
-| in our tests the remote desktop was missing after some starts, on some computers | the registers of new Intel processors (AMX) do not fit into the kernel's message; a signal handler then destroys registers of the program it interrupts, and bash loses the output of a command | the kernel leaves these registers off | 100 of 100 reads lost → none | in a kernel that claims such a processor; see section 5 |
+| in our tests the remote desktop was missing after some starts, on some computers | the registers of new Intel processors (AMX) do not fit into the kernel's message; a signal handler then destroys registers of the program it interrupts, and bash loses the output of a command | the kernel leaves these registers off | 100 of 100 reads lost → none | counted on nine machines with such a processor; see section 5 |
 | no sound | the sound system was not on the disk | PipeWire and WirePlumber, with one setting for the Hurd | none → over remote desktop | ten minutes without a break, on a machine at work |
 | in our tests `sudo` complained in each terminal | the desktop's own setting for the dynamic linker went on to the programs it starts | the setting is taken out after the start | one line of error → none | `sudo` in the terminal, over RDP |
 
@@ -58,7 +58,18 @@ In 13 of 120 starts on GitHub's machines commands lost their output, and in 5 of
 | Intel Xeon 6975P-C and 8573C, with AMX | 54 | 13 |
 | Intel Xeon 8370C, AMD EPYC 7763, 9V74 and 9V45, without AMX | 99 | 0 |
 
-The kernel made no difference: 8 of 27 starts with Debian's, 5 of 27 with ours. Our first explanation, and the repair that followed from it, were wrong; the count showed it.
+Then the proof on real processors: 16 of GitHub's machines, each with both kernels, seven starts of each where the processor has AMX, one of each where it has not.
+
+| Processor | Kernel | Starts | with lost output | Reads with a signal that were lost | Desktop not complete |
+|---|---|---|---|---|---|
+| with AMX: nine machines (Intel Xeon 6973P-C, 6975P-C, 8573C) | before | 63 | 25 | 6200 of 6200 | 3 |
+| the same nine | repaired | 63 | 0 | 0 of 6300 | 0 |
+| without AMX: seven machines | before | 7 | 0 | 0 | 0 |
+| the same seven | repaired | 7 | 0 | 0 | 0 |
+
+In one more of the 63 starts before the repair, ssh never answered, though the console showed its login; nothing could be counted there. The flag decides, not the name: one of the Xeon 8573C showed no AMX and lost nothing.
+
+It is not our kernel's fault alone: in the first count 8 of 27 starts with Debian's kernel lost output, and 5 of 27 with ours. Our first explanation, and the repair that followed from it, were wrong; the count showed it.
 
 ## 6. Open
 

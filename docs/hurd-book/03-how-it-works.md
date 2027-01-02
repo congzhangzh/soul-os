@@ -188,6 +188,7 @@ library repeats the interrupted request, with rubbish in it. The server refuses.
 
 **Proof.** We own no such processor. So we built a kernel that only *claims* to have registers of 11 KiB: 100 of 100 reads with a signal were lost, and the handler had changed the registers 20 times out of 20. The same kernel with the
 repair: none, and none. From the other side, 153 starts on GitHub's machines: 13 of 54 lost output on processors with AMX, none of 99 on the others, among them an Intel without AMX. It was the same with Debian's own kernel.
+Then both kernels on nine of GitHub's machines with AMX, 63 starts each: before the repair 25 lost output, with it none.
 
 **What it teaches.** A fault that only some computers show is not a fault of timing until the computers have been compared. And a test has to do what real programs do.
 
