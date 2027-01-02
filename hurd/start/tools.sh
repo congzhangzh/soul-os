@@ -23,7 +23,7 @@ if [ -z "${IN_TOOLS:-}" ]; then
     "$ENGINE" image inspect hurd-start > /dev/null 2>&1 || "$ENGINE" build --network host -t hurd-start -f "$here/Containerfile" "$here"
     tty=(); [ ! -t 0 ] || tty=(-it)
     exec "$ENGINE" run --rm "${tty[@]}" "${kvm[@]}" --network host --name "hurd-start-$(basename "$0" .sh)" -e IN_TOOLS=1 -e SNAPSHOT="$SNAPSHOT" -e OWNER="$(id -u):$(id -g)" \
-        -e SIZE="${SIZE:-}" -e MEM="${MEM:-}" -e PORT="${PORT:-}" -e KERNEL="${KERNEL:-}" -e PATIENCE="${PATIENCE:-}" -e APT_PROXY="${APT_PROXY:-}" -e VNC="${VNC:-}" -e RDP="${RDP:-}" -e PASSWORD="${PASSWORD:-}" -e PUBLIC="${PUBLIC:-}" -v "$here:/start:ro" -v "$OUT:/out" hurd-start "/start/$(basename "$0")" "$@"
+        -e SIZE="${SIZE:-}" -e MEM="${MEM:-}" -e MEM_LIVE="${MEM:-}" -e PORT="${PORT:-}" -e KERNEL="${KERNEL:-}" -e PATIENCE="${PATIENCE:-}" -e APT_PROXY="${APT_PROXY:-}" -e VNC="${VNC:-}" -e RDP="${RDP:-}" -e PASSWORD="${PASSWORD:-}" -e PUBLIC="${PUBLIC:-}" -v "$here:/start:ro" -v "$OUT:/out" hurd-start "/start/$(basename "$0")" "$@"
 fi
 [ -z "${APT_PROXY:-}" ] || export http_proxy=$APT_PROXY
 OUT=/out; SIZE=${SIZE:-8192}; MEM=${MEM:-2G}; PORT=${PORT:-2226}; T=/root/tree
@@ -63,4 +63,14 @@ menuentry "$1" {
   module /lib/ld-x86-64.so.1 exec /hurd/exec '\$(exec-task=task-create)'
 }
 G
+}
+
+# package_list FILESYSTEM: what is on it, and where the source of each Debian package lies
+package_list() {
+    debugfs -R "cat /var/lib/dpkg/status" "$1" 2>/dev/null | awk -v a="$ARCHIVE" 'BEGIN { RS = ""; print "# Debian packages on this disk: name, version, source. Their source code: " a " and http://snapshot.debian.org/package/SOURCE/VERSION/" }
+        /\nStatus: install ok installed/ { n = v = s = ""; c = split($0, l, "\n"); for (i = 1; i <= c; i++) { if (l[i] ~ /^Package: /) n = substr(l[i], 10); if (l[i] ~ /^Version: /) v = substr(l[i], 10); if (l[i] ~ /^Source: /) s = substr(l[i], 9) } print n, v, (s ? s : n) }'
+}
+# makers_traces FILESYSTEM: files that only the maker's own disk has (each machine makes its keys and certificate at its first start, so a disk that ran once has them too)
+makers_traces() {
+    for f in /root/.ssh/authorized_keys /etc/ssh/ssh_host_ed25519_key /root/.bash_history /home/soul/.config/freerdp /home/soul/.soul-rdp.log; do ! debugfs -R "stat $f" "$1" 2>/dev/null | grep -q '^Inode' || echo "$f is on the disk"; done
 }

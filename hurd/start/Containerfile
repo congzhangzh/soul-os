@@ -1,7 +1,7 @@
 # The tools for all ways to start a Hurd; every script here runs inside it, without root and without touching the computer.
 FROM docker.io/library/debian:forky
 RUN apt-get update -q && apt-get install -y -q --no-install-recommends \
-        ca-certificates curl debian-ports-archive-keyring debootstrap e2fsprogs fakeroot fakechroot grub-common grub-pc-bin ipxe mtools openssh-client procps python3 \
+        ca-certificates curl debian-ports-archive-keyring debootstrap e2fsprogs fakeroot fakechroot grub-common grub-efi-amd64-bin grub-pc-bin ipxe mtools openssh-client ovmf procps python3 \
         qemu-system-x86 qemu-utils socat syslinux-common xorriso xz-utils zerofree \
     && rm -rf /var/lib/apt/lists/*
 # A small NFS 3 server for ordinary users (way 3); Linux's own needs root on the computer
