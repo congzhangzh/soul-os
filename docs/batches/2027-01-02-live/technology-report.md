@@ -73,7 +73,7 @@ The file has 344 MB. Making it from a finished disk takes 44 seconds, and everyt
 |---|---|
 | a real computer | the server for the screen knows only the card that QEMU and Bochs show. It could take the plain picture that the firmware offers; that is the plan (chapter 7 of the book) |
 | VirtualBox, VMware and others | not tried |
-| without KVM | not tried |
+| without KVM | tried once, on a busy computer: the system came up after about three minutes, and the screen stayed black. The Hurd's console waits a fixed time for its own start, gave up (*Connection timed out*), and without the console there is no keyboard and no desktop |
 | from the network, by iPXE or netboot.xyz | not tried with this image; next |
 | an installer | there is none |
 | long browsing | not tried until the room is full |

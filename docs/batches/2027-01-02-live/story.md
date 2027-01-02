@@ -19,6 +19,7 @@ A menu comes up. It starts by itself after five seconds. Then a few words tell y
 ## What is still not good
 
 - **Virtual machines only.** Our screen knows one graphics card so far, the one that QEMU shows. On a real computer no desktop would appear, and we have not tried one. That is the next large step.
+- **It needs hardware virtualisation (KVM).** That is how a processor helps a virtual machine. Without it the system started in our one try, but the screen stayed black.
 - **It keeps nothing.** Your files are gone when you turn it off. To keep them, take [the disk](../../../hurd/start/README.md).
 - **It wants memory.** Give it 4 GB. With 2.5 GB it starts, but little is left for your programs.
 - **Its room is small.** About 200 MB are free. When they are full, a program says so, and the desktop goes on. We have not tried how long you can browse before that.

@@ -75,7 +75,7 @@ A login is for people who like a login. `desktop.sh` takes a copy of way 1's dis
 
 **Two things that only UEFI showed.** The kernel learns the place of the ACPI tables only through the second edition of GRUB's protocol [34]; with the first one the machine started again and again, without a word. And the console, which has no text mode there, draws letters itself and needs a font that the small disk had left out. The story of both is in the [report of the fifth batch](../batches/2027-01-02-live/technology-report.md).
 
-**The limit:** virtual machines only. On a real computer no desktop would appear, because the server for the screen (section 3.3) knows only the card that QEMU and Bochs show. None has been tried.
+**The limits:** virtual machines only, and with KVM: without it the one start we tried ended with a login and a black screen. On a real computer no desktop would appear, because the server for the screen (section 3.3) knows only the card that QEMU and Bochs show. None has been tried.
 
 ## Way 4: a menu entry
 
