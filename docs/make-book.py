@@ -47,6 +47,12 @@ WORDS = {      # the book's own words: title, what it is, edition, how to read i
            [("用户体验", "人做什么、看到什么、感受到什么。"), ("架构与设计", "系统由什么组成，为什么这样设计。"),
             ("技术", "别人的软件需要什么，时间花在哪里。"), ("工程", "哪里错了，改了什么，怎么知道改对了。")]),
 }
+BATCH = {"en": "Batch {}:", "ja": "第 {} 回：", "fr": "Lot {} :", "zh-Hans": "第 {} 批："}
+CHECKED = {      # said in front of a translated book until somebody who grew up with the language has read it
+    "ja": "英語の原文からの翻訳です。母語話者による確認はまだ受けていません。食い違いがあれば、英語の原文が正しいものとします。",
+    "fr": "Traduit de l'anglais ; pas encore relu par une personne de langue maternelle française. En cas de différence, le texte anglais fait foi.",
+    "zh-Hans": "译自英文原文，尚未经母语读者校对。如有出入，以英文原文为准。",
+}
 FONTS = {"ja": "JP", "zh-Hans": "SC"}
 CSS = """
 @page { size: A4; margin: 20mm 18mm } html { color-scheme: light } * { box-sizing: border-box }
@@ -55,7 +61,7 @@ h1, h2, h3, h4, th, nav, .cover { font-family: Cantarell, "DejaVu Sans", Helveti
 .cover { min-height: 60vh; display: flex; flex-direction: column; justify-content: center } .cover h1 { font-size: 3rem; margin: 0 } .cover p { font-size: 1.1rem; max-width: 34rem }
 .part { break-before: page; margin-top: 4rem } .part > h1 { font-size: 2.1rem; margin-bottom: .3rem } section.text { break-before: page; margin-top: 3rem } .part + section.text { break-before: auto }
 h2 { font-size: 1.6rem } h3 { font-size: 1.2rem; margin-top: 1.8rem } h4 { font-size: 1rem } h2, h3, h4 { break-after: avoid }
-table { border-collapse: collapse; width: 100%; font-size: .82em; margin: 1rem 0 } th, td { border: 1px solid #c8c8ce; padding: .35rem .5rem; text-align: left; vertical-align: top; overflow-wrap: anywhere } th { background: #f1f1f4 } tr { break-inside: avoid }
+table { border-collapse: collapse; width: 100%; font-size: .82em; margin: 1rem 0 } th, td { border: 1px solid #c8c8ce; padding: .35rem .5rem; text-align: left; vertical-align: top; overflow-wrap: normal; word-break: normal } td code { overflow-wrap: anywhere; word-break: normal } table.wide { font-size: .7em } table.wide th, table.wide td { padding: .3rem .35rem } th { background: #f1f1f4 } tr { break-inside: avoid }
 pre { background: #f5f5f7; padding: .7rem .9rem; font-size: .76em; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; break-inside: avoid } code { font-family: "DejaVu Sans Mono", Menlo, monospace; font-size: .88em } pre code { font-size: 1em }
 img { max-width: 100%; max-height: 20cm; display: block; margin: 1rem auto; border: 1px solid #c8c8ce } a { color: #1a4f8b; text-decoration: none; overflow-wrap: anywhere } li, p { overflow-wrap: anywhere } nav { break-before: page } nav ol { list-style: none; padding-left: 1.2rem } nav > ol { padding: 0 } nav b { display: block; margin-top: .9rem }
 """
@@ -116,12 +122,14 @@ def make(edition, out, lang):
                 elif c.type == "text" and src != SOURCES:      # [27] leads to the source of that number
                     c.type = "html_inline"; c.content = re.sub(r"\[(\d{1,3})\]", r'<a href="#source-\1">[\1]</a>', html.escape(c.content, quote=False))
         text = md.renderer.render(tokens, md.options, {})
+        text = re.sub(r"<table>(?=\s*<thead>\s*<tr>(?:\s*<th.*?</th>){5,}\s*</tr>)", '<table class="wide">', text)      # five columns and more: smaller letters
         if src == SOURCES:      # its addresses stand there as plain words
             text = re.sub(r"(https?://[^\s<]*[^\s<.,;)])", r'<a href="\1">\1</a>', text)
         return f'<section class="text" id="{anchor(src)}">{text}</section>'
 
     def line(f):
-        return f'<li><a href="#{anchor(f)}">{html.escape(titles[f])}</a></li>'
+        batch = next((f"{BATCH[lang].format(n)} " for n, d in enumerate(DAYS, 1) if f.startswith(f"batches/{d}/")), "")
+        return f'<li>{batch}<a href="#{anchor(f)}">{html.escape(titles[f])}</a></li>'
 
     body = [render(f) for f in FIRST]; contents = [f'<li><b>{first}</b><ol>{"".join(map(line, FIRST))}</ol></li>']
     for n, ((name, about), files) in enumerate(zip(parts, PARTS), 1):
@@ -135,7 +143,7 @@ def make(edition, out, lang):
     page = f"""<!DOCTYPE html>
 <html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{html.escape(own)}</title><style>{css}</style></head><body>
 <div class="cover"><h1>Soul OS</h1><p>{about_it}</p>
-<p>{edition_line.format(html.escape(edition))} {how} <a href="{HOME}/tree/{html.escape(edition)}">{HOME.removeprefix("https://")}</a></p></div>
+<p>{edition_line.format(html.escape(edition))} {how} <a href="{HOME}/tree/{html.escape(edition)}">{HOME.removeprefix("https://")}</a></p>{f"<p><em>{CHECKED[lang]}</em></p>" if lang in CHECKED else ""}</div>
 <nav id="contents"><h1>{contents_word}</h1><ol>{"".join(contents)}</ol></nav>
 {"".join(body)}</body></html>
 """
