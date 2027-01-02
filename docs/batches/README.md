@@ -1,0 +1,8 @@
+# Batch by batch
+
+Improvements come out in batches: a few releases that belong together. Each batch gets two texts. The **story** says what changes for a person who uses it. The **technology report** says what was wrong, what was
+changed, how we know, and what is not solved. [The book](../hurd-book/README.md) goes by topic and holds the whole; these go by time.
+
+| Batch | In one line | For users | For engineers |
+|---|---|---|---|
+| 2027-01-02 | start a Hurd with one script, and waiting gets ten times shorter | [story](2027-01-02/story.md) | [report](2027-01-02/technology-report.md) |

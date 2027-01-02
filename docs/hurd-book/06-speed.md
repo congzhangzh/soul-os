@@ -18,7 +18,7 @@ the file system, the network and everything else into one kernel address space [
 | read 64 KB of a file in memory | 13 | 13 | 2.7 | 1.5 | 9 |
 | stat | 6.7 | 6.4 | 0.8 | 0.5 | 13 |
 | open and close a file | 5.6 | 5.5 | 2.0 | 4.3 | 1.3 |
-| **create and delete a file** | 421 | **25** | 37 | 29 | 0.9 |
+| **create and delete a file** | 421 | **25**, with a journal: not on the new disks yet | 37 | 29 | 0.9 |
 | **a byte through a pipe** | 22 | **3.6** | 0.8 | 0.4 | 9 |
 | **poll, nothing there** | 25 | **3.6** | 0.4 | 5.6 | 0.6 |
 | **a byte to another program and back** | 44 | **8.3** | 5.5 | 3.3 | 2.6 |
@@ -68,7 +68,7 @@ stays behind by the length of the pause, as before.
 
 ## Files: a journal
 
-*State: half. What follows was measured and is right, but a journal together with our faster clock makes a new system stand still in about half of its first starts; the cause is being looked for. The start scripts make no journal until then ([the count](../../hurd/speed/README.md)).*
+*State: half. What follows was measured and is right, but with a journal a new system can stand still in its first start. The start scripts make no journal until that is repaired ([the count](../../hurd/speed/README.md)).*
 
 Creating and deleting a file took 421 microseconds, and macOS needs 29. The time was the disk's. Each change of a folder was written at once, and the next change of the same folder waited until the disk had it. On a folder that lives in memory the
 same steps take 3 to 8.
@@ -89,16 +89,43 @@ switched on, with one command on a disk that is not in use: `tune2fs -j`.
 **More important than the speed: a hard stop.** We killed the machine, as a loss of power would, and looked at the disk with the repair that runs at every start.
 
 - *Without a journal* the disk often needed a person: the start stops at a question, and whoever sits far away has lost the machine. In four rounds of different work this happened three times; earlier rounds were not all the same either.
-- *With a journal* it repaired itself both times that we tried.
+- *With a journal* it repaired itself both times that we tried. A whole machine with two such disks, killed while it worked, came back to its login by itself.
 - *Files saved with care* (`fsync`, then a rename) were never lost, with or without.
-- *A trap that stays:* a new file of the last seconds, written without `fsync`, is there after the stop, has the right length, and holds only zeros. Without a journal it is simply gone.
+- *A trap that stays:* a new file of the last seconds, written without `fsync`, is there after the stop, has the right name and the right length, and holds only zeros. Without a journal it is simply gone. So a file that is there is not yet a file that was saved: a program that cares must call `fsync`.
 
 These are a few cases, each tried once or twice. They say what can happen, not how often.
 
+**Why the new disks do not have it yet.** With a journal, a new system can stand still in its first start: 10 of 57 did with Debian's kernel, 46 of 65 with ours, whose finer clock makes it far more frequent. Without a journal none of 254 did. The journal had been tested well and had
+passed a few first starts, by luck; a clean machine at GitHub showed the fault before a release carried it. Two parts of the file server wait for each other; a repair is being tested. Until then way 1 makes its disk without a journal, and creating a file costs what it always did.
+
 **The price** is 3 microseconds for each question about a file, and 2 for each small read.
 
+**What still works with it:** the same tests as before, on a disk with a journal and Debian's own file server: 76 of 76 for the event calls, Wayland's 148 cases with the same result as without, and 50 of 50 for PipeWire.
+
 **The other way** is a patch for disks without a journal. It writes folders later too, but always before the file entries that depend on them: 16.5 microseconds for creating and deleting. In the middle of hard work its disk still needed a person, so the
-journal is the better advice. A first form of this patch forgot the order. It was just as quick, and after a hard stop 49 of 50 saved files were broken. *Lesson:* a speed test alone would have called it finished.
+journal will be the better advice, once it is safe. A first form of this patch forgot the order. It was just as quick, and after a hard stop 49 of 50 saved files were broken. *Lesson:* a speed test alone would have called it finished.
+
+## Every message a little quicker
+
+Asking about a file is four messages: two questions from the program to the file server, and two answers. We looked 3000 times where the processor is during the cheapest such question. About a third of the time went into the registers for
+computing with fractions. When the kernel changed from one thread to another, it left the old contents in them, and the first instruction that used them stopped with a trap, so that they could be exchanged then. That was clever
+when few programs computed. Today the C library copies memory with these registers, so nearly every thread trapped, each time.
+
+The patch exchanges them in the change itself. Linux took the same step years ago.
+
+| Microseconds | Before | After |
+|---|---|---|
+| stat | 6.55 | 5.27 |
+| read 1 byte | 3.36 | 3.02 |
+| a byte through a pipe | 3.68 | 2.97 |
+| a byte to another program and back | 8.40 | 6.69 |
+| start a program and wait | 483 | 457 |
+
+**How do we know that the registers are still right?** A mistake here would not crash; it would give a wrong number in somebody's calculation, some day. So a test lets twelve threads hold values of their own in all these registers and compares
+them after the others have run: 688,800 checks on one processor and 1,466,400 on four, none wrong. And because a test that finds nothing proves nothing (section 3.6), the kernel was broken on purpose, one register in one of 3000 changes:
+the test found it 117 times in 540,000.
+
+**What it does not do:** it does not bring `stat` near macOS, which needs 0.5. For that the question itself must need fewer messages. The patch is not in a release yet.
 
 ## The plan, by what a person would notice
 
@@ -107,8 +134,8 @@ journal is the better advice. A first form of this patch forgot the order. It wa
 | 1 | the clock | done, on a test machine |
 | 2 | asking for the time | done by the same work. Below 0.20 would need a page that programs can read without asking; nobody would feel it |
 | 3 | pipes, local sockets, poll | five times as quick, without touching them |
-| 4 | creating files | done with a journal, on test machines |
-| 5 | asking about files, reading small pieces | next: 13 and 11 times macOS, and a journal adds to it |
+| 4 | creating files | a journal does it, but with one new systems can stand still; taken back until the repair is tested |
+| 5 | asking about files, reading small pieces | being studied: 13 and 11 times macOS, and a journal adds to it. Each message is 10 to 20 % quicker with a patch. Next: no new mapping of the file for each small read, and fewer messages for a question |
 | 6 | drawing and compressing the picture on several processors | open. The kernel for several processors is not stable (section 3.9). The largest gain left for a remote desktop |
 
 What will stay: a read through a file server costs messages and a change from one program to another, and macOS's does not. That difference is the price of a design in which a broken file system is a broken program, not a dead machine.

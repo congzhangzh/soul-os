@@ -14,7 +14,7 @@ up() { within 20 d 'soul ask "{\"do\":\"windows\"}" | grep -q "^\["'; }
 parts() { within 10 d '[ $(pgrep -fc "(dock|circle|messages)\.py") -ge 3 ]'; }
 typing() { d 'rm -f ~/typed; setsid foot -e sh -c "read l; echo \$l > ~/typed; sleep 20" >/dev/null 2>&1 &'; sleep 2
            d 'soul key "hello soul os"; soul key -k Return'; within 5 d 'grep -qx "hello soul os" ~/typed'; }
-sound() { d 'pw-cli info 0 >/dev/null && pw-dump | grep -q "wireplumber"'; }
+sound() { within 10 d 'pw-cli info 0 > /dev/null && pw-dump | grep "wireplumber" > /dev/null'; }
 portal() { d 'gdbus introspect --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop | tee /dev/stderr | grep -q "interface org.freedesktop.portal.ScreenCast" '; }
 filechooser() { d 'gdbus introspect --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop | grep -q "interface org.freedesktop.portal.FileChooser"'; }
 page() { curl -sf "http://127.0.0.1:$port/vnc.html" | grep -i novnc > /dev/null; }      # not grep -q: it stops reading, and curl calls that an error
