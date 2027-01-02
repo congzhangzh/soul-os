@@ -22,7 +22,7 @@ With the desktop: `./desktop.sh` after way 1, then `./run.sh desktop` and a VNC 
 
 Files that Debian does not have yet come from this repository's [release](https://github.com/congzhangzh/soul-os/releases/tag/hurd-parts-20270102.3). Way 1 gets a kernel with a faster clock (the second entry of the boot menu is Debian's own; `KERNEL=debian` leaves ours out). Way 3 runs on the same kernel and gets a repaired NFS client.
 
-The disk of way 1 has no journal: after a hard stop the next start may wait for a person who repairs it (`fsck`). End the machine with `halt`. A journal would repair it alone, but together with our kernel it makes the system stand still ([the count](../speed/README.md)).
+The disk of way 1 has no journal: after a hard stop the next start may wait for a person who repairs it (`fsck`). End the machine with `halt`. A journal would repair it alone, but with one a new system can stand still ([the count](../speed/README.md)).
 
 `./test.sh debootstrap ./run.sh debootstrap` starts a machine, logs in, looks whether packages and network are in order, and ends it; GitHub does that with ways 1 and 3 on a clean computer at each change.
 

@@ -43,10 +43,10 @@ A machine that was cut off in the middle of its writing came back by itself, wit
 
 | | Debian's kernel | our kernel with the faster clock |
 |---|---|---|
-| without a journal | 0 of 21 stood still | 0 of 48 |
-| with a journal | 0 of 19 | **18 of 34** |
+| without a journal | 0 of 81 stood still | 0 of 173 |
+| with a journal | **10 of 57** | **46 of 65** |
 
-It takes both. Each of the two had been tested well, and the two together had passed a few first starts on our own machine: luck. No release carried it. The disks of this batch have no journal, and the cause is being looked for.
+(On our own computer and on GitHub's together.) So the journal alone is the fault, in the file server as Debian ships it; the faster clock only makes it far more frequent. *Our own mistake on the way:* our computer alone showed 0 of 19 with Debian's kernel, and for a quarter of an hour we believed, and wrote in the notes of release .3, that it takes both. No release carried the journal. The cause is found: two parts of the file server wait for each other. A repair is being tested.
 
 *Lesson:* "it passed" is a number of tries, not a word. One start in two fails, and a test that starts once is green half of the time.
 
@@ -71,7 +71,7 @@ About 650 libraries, and three did not know the Hurd: `cap-primitives`, `aws-lc-
 | What | What we know |
 |---|---|
 | the kernel for several processors stands still under load | seen twice, once with an assertion in `vm_page_seg_free_to_buddy`, once without a word; being studied |
-| a new system with a journal and the faster clock stands still | 18 of 34 first starts; being looked for |
+| a new system with a journal stands still | 10 of 57 first starts with Debian's kernel, 46 of 65 with ours; cause found, repair in test |
 | a root file system stands still after `sync` | twice on one older machine; the cause is found, a repair is being tested |
 | `stat` and small reads | 10 times macOS: four messages for one question |
 | patches to the projects | prepared, none sent yet |

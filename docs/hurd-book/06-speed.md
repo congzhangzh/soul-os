@@ -68,7 +68,7 @@ stays behind by the length of the pause, as before.
 
 ## Files: a journal
 
-*State: half. What follows was measured and is right, but a journal together with our faster clock makes a new system stand still in about half of its first starts; the cause is being looked for. The start scripts make no journal until then ([the count](../../hurd/speed/README.md)).*
+*State: half. What follows was measured and is right, but with a journal a new system can stand still in its first start. The start scripts make no journal until that is repaired ([the count](../../hurd/speed/README.md)).*
 
 Creating and deleting a file took 421 microseconds, and macOS needs 29. The time was the disk's. Each change of a folder was written at once, and the next change of the same folder waited until the disk had it. On a folder that lives in memory the
 same steps take 3 to 8.
@@ -95,8 +95,8 @@ switched on, with one command on a disk that is not in use: `tune2fs -j`.
 
 These are a few cases, each tried once or twice. They say what can happen, not how often.
 
-**Why the new disks do not have it yet.** A journal and the faster clock together brought a new fault: of 34 new systems, 18 stood still in their first start. With only one of the two, or neither, none of 88 did. Each had been tested well, and together they had passed a few first starts, by luck; a clean machine at
-GitHub showed the fault before a release carried it. Until the cause is found, way 1 makes its disk without a journal, and creating a file costs what it always did.
+**Why the new disks do not have it yet.** With a journal, a new system can stand still in its first start: 10 of 57 did with Debian's kernel, 46 of 65 with ours, whose finer clock makes it far more frequent. Without a journal none of 254 did. The journal had been tested well and had
+passed a few first starts, by luck; a clean machine at GitHub showed the fault before a release carried it. Two parts of the file server wait for each other; a repair is being tested. Until then way 1 makes its disk without a journal, and creating a file costs what it always did.
 
 **The price** is 3 microseconds for each question about a file, and 2 for each small read.
 
@@ -134,7 +134,7 @@ the test found it 117 times in 540,000.
 | 1 | the clock | done, on a test machine |
 | 2 | asking for the time | done by the same work. Below 0.20 would need a page that programs can read without asking; nobody would feel it |
 | 3 | pipes, local sockets, poll | five times as quick, without touching them |
-| 4 | creating files | a journal does it, but together with the faster clock new systems stand still; taken back until the cause is found |
+| 4 | creating files | a journal does it, but with one new systems can stand still; taken back until the repair is tested |
 | 5 | asking about files, reading small pieces | being studied: 13 and 11 times macOS, and a journal adds to it. Each message is 10 to 20 % quicker with a patch. Next: no new mapping of the file for each small read, and fewer messages for a question |
 | 6 | drawing and compressing the picture on several processors | open. The kernel for several processors is not stable (section 3.9). The largest gain left for a remote desktop |
 

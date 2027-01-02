@@ -16,7 +16,7 @@ So "fit for every day" is a list, and each line has a test. A line counts when t
 
 | # | A day needs | Done when | Today |
 |---|---|---|---|
-| 1 | a machine that never stands still | 24 hours of ordinary work on three machines, no standstill | **no:** two faults. An older machine's file system stood still after `sync`: cause found, repair in test. New systems with a journal and the faster clock stand still in one first start of two: the journal is taken back, the cause open |
+| 1 | a machine that never stands still | 24 hours of ordinary work on three machines, no standstill | **no:** two faults. An older machine's file system stood still after `sync`: cause found, repair in test. New systems with a journal can stand still in their first start: the journal is taken back, the cause found, a repair in test |
 | 2 | nothing lost when it ends without warning | cut off in the middle of writing, it comes back by itself and saved files are whole | not yet: it needs the journal, and that waits for line 1 |
 | 3 | from the start to the desktop without a question | under 20 seconds to a desktop that answers | a login after 16 seconds; the desktop comes by itself, its time is not measured |
 | 4 | my own account | an ordinary user with a password; nothing of the desktop runs as root | over the remote connection yes; on the machine's own screen no |

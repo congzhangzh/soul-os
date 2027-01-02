@@ -77,14 +77,14 @@ sleeps of 1 ms take 2 s there instead of 20.
 
 ## Repair 2: files (a journal, or one patch for ext2fs)
 
-**Do not use the journal together with our kernel yet.** On 2027-01-02 we counted first starts of a new system (way 1 of `../start`), on the same computer:
+**Do not use the journal yet, with any kernel.** On 2027-01-02 we counted first starts of a new system (way 1 of `../start`), on our computer and on GitHub's:
 
 | stood still | with a journal | without |
 |---|---|---|
-| kernel with the faster clock (patches 1 and 2, or 1 to 3) | 18 of 34 | 0 of 48 |
-| Debian's kernel | 0 of 19 | 0 of 21 |
+| kernel with the faster clock (patches 1 and 2, or 1 to 3) | 18 of 34, 28 of 31 | 0 of 48, 0 of 125 |
+| Debian's kernel | 0 of 19, 10 of 38 | 0 of 21, 0 of 60 |
 
-The cause is not known. Until it is, the start scripts make disks without a journal, and what follows is true for Debian's kernel only.
+Two parts of the file server wait for each other; the faster clock only makes it more frequent. A repair is being tested. Until then the start scripts make disks without a journal. What follows was measured on machines that did start.
 
 Creating and deleting a file took 420 us, and macOS needs 29. The time was the disk's: each change of a folder was written at once, and the next change of the same
 folder waited until the disk had it. The same steps on a tmpfs take 3 to 8 us. There are two ways out:
@@ -122,7 +122,7 @@ the boot stops at a prompt:
 Each case ran once or twice, so this says what can happen and not how often. First rounds of the test, two of them on disks that had been through a crash before,
 were not all the same: as shipped, the disk once repaired itself 3 s after making files and folders alone, and once needed a person 40 s after.
 
-**So: use a journal.** It is the only one of the three that came up alone after each crash, and it needs no new program. It costs 3 us at each `stat` and 2 us at each
+**So: a journal, once it is repaired.** It is the only one of the three that came up alone after each crash, and it needs no new program. It costs 3 us at each `stat` and 2 us at each
 small read. The patch is for disks that stay without one; with a journal it changes nothing.
 
 An earlier form of the patch only left out the write. It was as quick, and after a crash 49 of 50 saved files were broken: the folder on the disk still named the old
