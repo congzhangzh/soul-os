@@ -68,6 +68,8 @@ stays behind by the length of the pause, as before.
 
 ## Files: a journal
 
+*State: half. What follows was measured and is right, but a journal together with our faster clock makes a new system stand still in about half of its first starts; the cause is being looked for. The start scripts make no journal until then ([the count](../../hurd/speed/README.md)).*
+
 Creating and deleting a file took 421 microseconds, and macOS needs 29. The time was the disk's. Each change of a folder was written at once, and the next change of the same folder waited until the disk had it. On a folder that lives in memory the
 same steps take 3 to 8.
 

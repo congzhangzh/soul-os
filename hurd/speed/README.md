@@ -77,6 +77,15 @@ sleeps of 1 ms take 2 s there instead of 20.
 
 ## Repair 2: files (a journal, or one patch for ext2fs)
 
+**Do not use the journal together with our kernel yet.** On 2027-01-02 we counted first starts of a new system (way 1 of `../start`), on the same computer:
+
+| stood still | with a journal | without |
+|---|---|---|
+| kernel with the faster clock (patches 1 and 2, or 1 to 3) | 18 of 34 | 0 of 48 |
+| Debian's kernel | 0 of 19 | 0 of 21 |
+
+The cause is not known. Until it is, the start scripts make disks without a journal, and what follows is true for Debian's kernel only.
+
 Creating and deleting a file took 420 us, and macOS needs 29. The time was the disk's: each change of a folder was written at once, and the next change of the same
 folder waited until the disk had it. The same steps on a tmpfs take 3 to 8 us. There are two ways out:
 
