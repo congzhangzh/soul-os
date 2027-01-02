@@ -1,11 +1,13 @@
 #!/bin/bash
 # soul-rdp start|stop|state [USER]: USER's own Soul, without a monitor, and the RDP kit's server that shares it on port 3388. As root.
-set -u; user=${2:-soul}; port=${PORT:-3388}; uid=$(id -u "$user") || exit 1; run=/run/user/$uid; home=$(getent passwd "$user" | cut -d: -f6)
+set -u; user=${2:-soul}; port=${PORT:-3388}; uid=$(id -u "$user"); [ -n "$uid" ] || { echo "$user has no number" >&2; exit 1; }; run=/run/user/$uid; eval "home=~$user"
+[ -d "$home" ] || { echo "$user has no home folder: $home" >&2; exit 1; }
 # the Hurd has no setpriv: Python becomes the user and then the command
 become='import os, pwd, sys; p = pwd.getpwnam(sys.argv[1]); os.initgroups(p.pw_name, p.pw_gid); os.setgid(p.pw_gid); os.setuid(p.pw_uid); os.execvp(sys.argv[2], sys.argv[2:])'
 as() { python3 -c "$become" "$user" env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$home" USER="$user" LOGNAME="$user" SHELL=/bin/bash \
            LANG=C.UTF-8 XDG_RUNTIME_DIR="$run" XDG_DATA_DIRS=/usr/local/share:/usr/share GI_TYPELIB_PATH=/usr/local/lib/girepository-1.0 \
            LD_LIBRARY_PATH=/usr/local/lib:/opt/freerdp-host/lib "$@"; }
+# FREERDP_SHADOW_HEADLESS=1: this desktop has no monitor of its own, so it takes the size of the window it is shown in
 alive() { [ -s "$run/$1.pid" ] && kill -0 "$(cat "$run/$1.pid")" 2>/dev/null; }
 answers() { python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])' "$run/wayland-soul" 2>/dev/null; }
 case ${1:-} in
@@ -14,7 +16,7 @@ start)  install -d -m 755 /run/user; install -d -m 700 -o "$user" -g "$(id -g "$
         alive desk || as bash -c 'setsid bash /opt/soul/soul desktop > "$HOME/.soul-desktop.log" 2>&1 < /dev/null & echo $! > "$XDG_RUNTIME_DIR/desk.pid"'
         for _ in $(seq 60); do answers && break; sleep 0.5; done; answers || { echo "Soul did not start: $home/.soul-desktop.log" >&2; exit 1; }
         [ ! -x /usr/local/bin/pipewire-session ] || as /usr/local/bin/pipewire-session start || echo "no sound: $run/pipewire-session.log" >&2
-        alive shadow || as PORT="$port" WAYLAND_DISPLAY=wayland-soul bash -c 'setsid bash -c "while [ -S \"\$XDG_RUNTIME_DIR/wayland-soul\" ]; do
+        alive shadow || as PORT="$port" WAYLAND_DISPLAY=wayland-soul FREERDP_SHADOW_HEADLESS=1 bash -c 'setsid bash -c "while [ -S \"\$XDG_RUNTIME_DIR/wayland-soul\" ]; do
             /opt/freerdp-host/bin/freerdp-shadow-cli /port:\$PORT /sec:tls -sec-nla /gfx-av1 /log-level:INFO; sleep 2; done" \
             > "$HOME/.soul-rdp.log" 2>&1 < /dev/null & echo $! > "$XDG_RUNTIME_DIR/shadow.pid"' ;;
 stop)   for p in shadow desk; do alive $p && kill -- -"$(cat "$run/$p.pid")" 2>/dev/null; rm -f "$run/$p.pid"; done

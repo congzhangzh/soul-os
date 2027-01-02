@@ -1,11 +1,14 @@
 # The desktop's own parts, in the order in which they are built. Everything else comes from Debian's packages.
 # file | sha256 | where it comes from | our patch (hurd/patches/) | licence
 wayland-1.26.0.tar.xz|64176eaa46e4969903e286f8e5ef8331affc17fdf03ac9b58381d2b23162b7a3|https://gitlab.freedesktop.org/wayland/wayland/-/releases/1.26.0/downloads/wayland-1.26.0.tar.xz|wayland-1.26.0-hurd.patch|MIT
-libdrm-2.4.134.tar.xz|ac5e74d157830eb8bee44c6a6bf3ad49774ef0dd2a72bdad74a8f20308b52a95|https://dri.freedesktop.org/libdrm/libdrm-2.4.134.tar.xz||MIT
+libdrm-2.4.134.tar.xz|ac5e74d157830eb8bee44c6a6bf3ad49774ef0dd2a72bdad74a8f20308b52a95|https://dri.freedesktop.org/libdrm/libdrm-2.4.134.tar.xz|libdrm-2.4.134-hurd.patch|MIT
 wlroots-0.20.2.tar.gz|80c567d2ed4efb2cfa6b077f22c7a710d9c78ba4e185a75e8694001114af0733|https://gitlab.freedesktop.org/wlroots/wlroots/-/releases/0.20.2/downloads/wlroots-0.20.2.tar.gz|wlroots-0.20.2-hurd.patch|MIT
 foot-1.29.0.tar.gz|52020beae63a66e747d8712e07d5dbf36c2133b04b7153dc53e1366f085a4e38|https://codeberg.org/dnkl/foot/archive/1.29.0.tar.gz||MIT
 grim-1.5.0.tar.gz|99708950205d5bfd2e769519fcb6423a9f545175a29c46c7c1cf7965afc4b8eb|https://gitlab.freedesktop.org/emersion/grim/-/releases/v1.5.0/downloads/grim-1.5.0.tar.gz||MIT
 gtk-4.20.3.tar.xz|2873f2903088a66c71173ea2ed85ffae266a66b972c3a4842bbb2f6f187ec153|https://download.gnome.org/sources/gtk/4.20/gtk-4.20.3.tar.xz|gtk-4.20.3-hurd.patch|LGPL-2.1-or-later
 gtk4-layer-shell-1.3.0.tar.gz|1ebb01ab14e98afd1727f68f64981c37bd23305b1f131f5667c02b94cf593192|https://github.com/wmww/gtk4-layer-shell/archive/refs/tags/v1.3.0.tar.gz||MIT
-soul-desktop-20270101.3.tar.gz|fc45204983c0d14fdb71a20776ca55a2892c8b8460470d8deeb056a2f9c7c5cb|https://github.com/congzhangzh/soul-desktop/archive/refs/tags/20270101.3.tar.gz|soul-desktop-20270101.3-hurd.patch|Apache-2.0
+pipewire-1.6.12.tar.gz|73dd5d5c7e67993d33de0930df5189bd5cb8883d8e3c81ab7866b1370f029eb3|https://github.com/PipeWire/pipewire/archive/refs/tags/1.6.12.tar.gz|pipewire-1.6.12-hurd.patch|MIT
+wireplumber-0.5.21.tar.gz|163f8e49725a1d442c7223799fad4764b1e07b18fd8218d6a4f9b2ac3096f844|https://github.com/PipeWire/wireplumber/archive/refs/tags/0.5.21.tar.gz|wireplumber-0.5.21-hurd.patch|MIT
+freerdp-20270101.6.tar.gz|d98c3e7407d4da4210c704a1c391a4fc7d11863c48e621f23f9415923556b044|https://github.com/congzhangzh/FreeRDP/archive/06c296f4d677cf4d47a0a1d5047e45c2d0491332.tar.gz|freerdp-release-20270101.6-hurd.patch freerdp-release-20270101.6-sound-on-a-slow-line.patch freerdp-release-20270101.6-another-size-at-login.patch|Apache-2.0
+soul-desktop-20270102.1.tar.gz|87ec73209b215776924dcccf8746dcd48bfcbeb70a1edc2f48804b23d017e3e2|https://github.com/congzhangzh/soul-desktop/archive/refs/tags/20270102.1.tar.gz|soul-desktop-20270102.1-hurd.patch|Apache-2.0
 input-event-codes.h|0aa175af6b02a096e7dc172bd31e81d499eba9083777515e8c20aa915ab79dec|https://raw.githubusercontent.com/torvalds/linux/v7.0/include/uapi/linux/input-event-codes.h||GPL-2.0 WITH Linux-syscall-note (numbers of keys, for building only)

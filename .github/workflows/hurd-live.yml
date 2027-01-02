@@ -1,0 +1,47 @@
+# The image for a DVD or a USB stick, made from nothing as a stranger makes it, and started three times: as a DVD, as a stick with UEFI, and as a stick by the entry that lets nobody in
+name: hurd-live
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [hurd/start/**, .github/workflows/hurd-live.yml]
+permissions:
+  contents: read
+concurrency:
+  group: hurd-live-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ENGINE: docker
+    defaults:
+      run:
+        working-directory: hurd/start
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo chmod 666 /dev/kvm; nproc; free -m; df -h .
+      - uses: actions/cache@v5
+        with:
+          path: hurd/start/out/packages
+          key: hurd-live-packages-${{ hashFiles('hurd/start/tools.sh', 'hurd/start/1-debootstrap.sh', 'hurd/start/desktop.sh') }}
+      - name: The disk to give away
+        run: PATIENCE=900 ./1-debootstrap.sh && PUBLIC=1 ./desktop.sh
+      - name: The image
+        run: ./live.sh && cat out/soul-live.sha256 && [ "$(stat -c %s out/soul-live.iso)" -lt 2000000000 ]
+      - name: As a DVD, with a BIOS
+        run: ./test.sh live ./live.sh dvd; r=$?; sudo cp out/live.png out/live-dvd.png; sudo cp out/live.log out/live-dvd.log; exit $r
+        shell: bash {0}
+      - name: As a USB stick, with UEFI
+        run: ./test.sh live ./live.sh uefi; r=$?; sudo cp out/live.png out/live-uefi.png; sudo cp out/live.log out/live-uefi.log; exit $r
+        shell: bash {0}
+      - name: As a USB stick, the entry that lets nobody in
+        run: ENTRY=1 ./test.sh live ./live.sh stick
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: live
+          path: |
+            hurd/start/out/soul-live.*
+            hurd/start/out/*.log
+            hurd/start/out/*.png

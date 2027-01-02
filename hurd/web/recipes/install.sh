@@ -16,5 +16,6 @@ install -D -m644 browser/org.soulos.Web.svg "$p/share/icons/hicolor/scalable/app
 install -D -m755 pipewire/pipewire-session "$p/bin/pipewire-session"
 install -D -m644 pipewire/10-hurd.conf "$p/share/pipewire/pipewire.conf.d/10-hurd.conf"
 install -D -m755 chromium/far-chromium "$p/bin/far-chromium"
-install -D -m644 chromium/chromium.desktop "$p/share/applications/chromium.desktop"
+ln -sf far-chromium "$p/bin/far-firefox"
+for b in chromium firefox; do install -D -m644 chromium/$b.desktop "$p/share/applications/$b.desktop"; done
 echo "in place under $p"

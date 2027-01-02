@@ -1,0 +1,51 @@
+From: Cong Zhang <13283869+congzhangzh@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 08:30:00 +0000
+Subject: [PATCH] i386: Leave the registers of AMX switched off
+
+On a processor with the matrix extensions (Intel Sapphire, Emerald and
+Granite Rapids) the state that XSAVE writes takes 11 KiB.  A thread_state_t
+holds 1024 words, which is 4 KiB, so thread_get_state fails for each thread
+there with i386_XFLOAT_STATE.
+
+The C library asks for that state before it runs a signal handler.  When it
+fails, it takes i386_FLOAT_STATE, which has the x87 registers only, and the
+program goes on after the handler with the handler's vector registers.
+
+What was seen of it: $(command) in bash gave nothing, without a message and
+with exit code 0.  The signal that a child has ended came while bash waited
+for the output of the next one; the C library keeps a part of the request
+in a vector register and sent a wrong one when it repeated it.
+
+Nothing on the Hurd uses AMX.  Without it the state takes less than 3 KiB.
+---
+diff --git a/i386/i386/fpu.c b/i386/i386/fpu.c
+index 4be2423d..de9cadb2 100644
+--- a/i386/i386/fpu.c
++++ b/i386/i386/fpu.c
+@@ -170,6 +170,14 @@ init_fpu(void)
+ 		    cpuid(eax, ebx, ecx, edx);
+ 		    fp_xsave_support = eax + (((uint64_t) edx) << 32);
+ 
++		    /* The registers of the matrix extensions (AMX) take 8 KiB.
++		     * With them the state does not fit into a thread_state_t,
++		     * so thread_get_state fails for i386_XFLOAT_STATE, and a
++		     * signal handler destroys the vector registers of the
++		     * program that it interrupts.  Leave them off; programs
++		     * see that in XCR0.  */
++		    fp_xsave_support &= ~(uint64_t) CPU_XCR0_AMX;
++
+ #ifndef MACH_RING1
+ 		    set_cr4(get_cr4() | CR4_OSFXSR | CR4_OSXSAVE);
+ 		    set_xcr0(fp_xsave_support);
+diff --git a/i386/i386/fpu.h b/i386/i386/fpu.h
+index 7c9fd31d..3216a6ad 100644
+--- a/i386/i386/fpu.h
++++ b/i386/i386/fpu.h
+@@ -102,6 +102,7 @@ static inline void set_xcr0(uint64_t value) {
+ #define CPU_XCR0_AVX	(1 << 2)
+ #define CPU_XCR0_MPX	(3 << 3)
+ #define CPU_XCR0_AVX512	(7 << 5)
++#define CPU_XCR0_AMX	(3 << 17)
+ 
+ #define CPU_FEATURE_XSAVEOPT	(1 << 0)
+ #define CPU_FEATURE_XSAVEC	(1 << 1)

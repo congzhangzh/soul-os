@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: MIT
+ * One DRM request to the server behind /dev/dri/card0. The Hurd's ioctl() cannot carry these: its request numbers describe
+ * small, flat arguments, and DRM's structs are large and hold pointers. hurd_drm.h says what the bytes are. */
+subsystem hurd_drm 45000;
+
+#include <mach/std_types.defs>
+#include <mach/mach_types.defs>
+
+#ifdef HURD_DRM_IMPORTS
+HURD_DRM_IMPORTS
+#endif
+
+type drm_file_t = mach_port_copy_send_t
+#ifdef HURD_DRM_INTRAN
+	intran: HURD_DRM_INTRAN
+	intranpayload: HURD_DRM_INTRAN_PAYLOAD
+	destructor: HURD_DRM_DESTRUCTOR
+#endif
+;
+type drm_bytes_t = array[] of char;
+
+routine hurd_drm_call(
+	file: drm_file_t;
+	request: int;
+	argument: drm_bytes_t;
+	out answer: drm_bytes_t, dealloc);

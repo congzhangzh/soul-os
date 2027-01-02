@@ -1,0 +1,85 @@
+# The desktop's archive, built in a fresh Hurd from public sources (hurd/desktop/build.sh); then a disk with it, started and looked at
+name: hurd-desktop-build
+on:
+  push:
+    branches: [feature-desktop-daily]
+    paths: [hurd/desktop/**, hurd/start/**, hurd/patches/**, hurd/rdp/**, hurd/web/**, hurd/soul/**, hurd/screen/**, hurd/eventfds/**, .github/workflows/hurd-desktop-build.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hurd-desktop-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      ENGINE: docker
+    defaults:
+      run:
+        working-directory: hurd/start
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo chmod 666 /dev/kvm; nproc; free -m; df -h .
+      - uses: actions/cache@v5
+        with:
+          path: hurd/start/out/packages
+          key: hurd-packages-${{ hashFiles('hurd/start/tools.sh', 'hurd/start/1-debootstrap.sh') }}
+      - name: A disk with room for building (a second try if its first start stands still)
+        run: |
+          for try in 1 2; do
+            SIZE=20480 timeout 1200 ./1-debootstrap.sh && exit 0
+            docker rm -f hurd-start-1-debootstrap || true; sudo rm -f out/debootstrap.qcow2*
+          done; exit 1
+      - name: Build in the Hurd
+        run: |
+          cp out/debootstrap.qcow2 out/build.qcow2
+          MEM=6G ./run.sh build > out/build.run.log 2>&1 &
+          h() { ssh -i out/key -p 2226 -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=30 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "$@"; }
+          for _ in $(seq 90); do h true 2>/dev/null && break; sleep 2; done
+          tar -C ../.. --exclude=hurd/start/out -c hurd | h 'mkdir -p /root/repo && tar -x --no-same-owner -C /root/repo'
+          h 'bash /root/repo/hurd/desktop/build.sh /root/build' && r=0 || r=$?
+          h 'cd /root/build; tar -c *.log packages.txt 2>/dev/null' > out/build-logs.tar || true
+          [ $r = 0 ]; h 'cat /root/build/hurd-desktop.tar.xz' > out/hurd-desktop.tar.xz; sha256sum out/hurd-desktop.tar.xz; h halt || true; sleep 15; docker rm -f hurd-start-run || true
+      - name: What the archive tells about its makers
+        run: |
+          [ "$(tar tvJf out/hurd-desktop.tar.xz | awk '{print $2}' | sort -u)" = 0/0 ]
+          tar tJf out/hurd-desktop.tar.xz | wc -l; ls -la out/hurd-desktop.tar.xz
+      - name: The desktop on a small disk, started and looked at
+        run: |
+          sudo mkdir -p out/parts; sudo cp out/hurd-desktop.tar.xz out/parts/; s=$(sha256sum < out/hurd-desktop.tar.xz | cut -d' ' -f1)
+          sed -i -E "s/(part hurd-desktop.tar.xz )[0-9a-f]{64}/\1$s/" desktop.sh
+          ./desktop.sh && ./test.sh desktop ./run.sh desktop
+      - name: The disk to give away, started as a stranger does
+        run: |
+          mv out/desktop.qcow2 out/desktop.first.qcow2; PUBLIC=1 ./desktop.sh; ./pack.sh soul-os-hurd
+          sudo apt-get update -q > /dev/null; sudo apt-get install -y -q qemu-system-x86 > /dev/null; cp out/soul-os-hurd.qcow2 out/try.qcow2; sudo chown "$USER" out/try.qcow2
+          sh soul-os.sh out/try.qcow2 > out/try.run.log 2>&1 & q=$!
+          printf '#!/bin/sh\necho soul\n' > out/ask; chmod 755 out/ask; export SSH_ASKPASS=$PWD/out/ask SSH_ASKPASS_REQUIRE=force
+          h() { ssh -p 2226 -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 -o LogLevel=ERROR soul@127.0.0.1 "$@" < /dev/null; }
+          t=$SECONDS; until h true 2>/dev/null; do kill -0 $q; [ $((SECONDS - t)) -lt 240 ]; sleep 3; done; echo "login with the password after $((SECONDS - t)) s"
+          h 'id; uname -srm; echo soul | sudo -S -p "" id -u | grep -qx 0 && echo "sudo works"; echo soul | sudo -S -p "" sh -c "[ ! -e /root/.ssh/authorized_keys ]" && echo "no key of ours"'
+          for _ in $(seq 40); do h 'ps -eo user,args | grep -q "^ *soul .*[f]reerdp-shadow-cli /port"' && break; sleep 3; done; h 'ps -eo user,args | grep -E "^ *soul .*([f]reerdp-shadow-cli|[w]ireplumber|[c]ompositor.py)"'
+          timeout 20 bash -c 'exec 3<>/dev/tcp/127.0.0.1/3388; printf "\x03\x00\x00\x13\x0e\xe0\x00\x00\x00\x00\x00\x01\x00\x08\x00\x03\x00\x00\x00" >&3; [ "$(head -c 2 <&3 | od -An -tx1)" = " 03 00" ]' && echo "the RDP server answers"
+          h 'echo soul | sudo -S -p "" halt' || true; for _ in $(seq 30); do kill -0 $q 2>/dev/null || break; sleep 1; done; kill $q 2>/dev/null || true
+      - name: The film, from the screen of the disk to give away (a second try if the web page does not come)
+        run: |
+          python3 -m venv out/venv; out/venv/bin/pip install -q pillow==12.0.0
+          for try in 1 2; do
+            docker rm -f hurd-start-run > /dev/null 2>&1 || true; sudo cp out/soul-os-hurd.qcow2 out/desktop.qcow2
+            ./run.sh desktop > out/film.run.log 2>&1 &
+            timeout 400 out/venv/bin/python3 -u film.py 5900 out/soul-os.webp && break
+          done
+          docker rm -f hurd-start-run > /dev/null; ls -la out/soul-os.webp
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: desktop
+          path: |
+            hurd/start/out/hurd-desktop.tar.xz
+            hurd/start/out/build-logs.tar
+            hurd/start/out/soul-os-hurd.*
+            hurd/start/out/*.log
+            hurd/start/out/*.png
+            hurd/start/out/*.webp

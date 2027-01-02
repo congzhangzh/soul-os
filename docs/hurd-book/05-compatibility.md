@@ -35,7 +35,7 @@ The second road, in its shorter form, is the one that fits today:
 | Helps the Hurd itself | little: programs stay Linux programs | much: each call may move into the C library later |
 | First result | late | already there: four calls carry Wayland, wlroots, PipeWire and the desktop |
 
-The proof for the library is the first line of the table in chapter 3: 467 lines at the bottom, and a whole desktop needed 62.
+The proof for the library is the first line of the table in chapter 3: 467 lines at the bottom, and a whole desktop needed 71.
 
 **Where it should end:** not in our library. In the GNU C library and in the Hurd, so that a program finds `epoll_create1` and `memfd_create` where it looks for them, and nobody has to know our names. Our library is the place where
 the behaviour is tried out first.
@@ -67,7 +67,7 @@ $ uvx cowsay -t "uv on the Hurd"
 
 An environment is there in less than a second. A web client was installed by `uv add` in 7 seconds and fetched a page. The package with compiled parts was compiled, because nobody offers it ready for the Hurd.
 
-**As a file.** The release has uv ready to unpack, built a second time from the recipe alone. What is shown above ran with the first build; with the second one the version, a new environment and one package were tried. Both were built with few jobs at once: with six, on the kernel for several processors, the machine stood still (section 3.9).
+**As a file.** The release has uv ready to unpack, built a second time from the recipe alone. What is shown above ran with the first build; with the second one the version, a new environment and one package were tried. Both were built with few jobs at once: with six, on the kernel for several processors, the machine stood still (section 3.10).
 
 **Stops at.** uv's installer script still says "unrecognized OS type: GNU", since uv's authors do not build for the Hurd. Ready Pythons for it do not exist either; uv uses Debian's. uv's own tests have not been run.
 

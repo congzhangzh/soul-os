@@ -57,13 +57,13 @@ A login is for people who like a login. `desktop.sh` takes a copy of way 1's dis
 
 ![A terminal on the Hurd, in Soul Desktop](../../hurd/desktop/desktop.png)
 
-- **What comes from where:** 129 packages from Debian, and one archive of 8 MB with the parts that Debian does not have in the form we need: Wayland, the library that draws the windows (wlroots), GTK, a terminal, and the desktop. Each is listed
+- **What comes from where:** 129 packages from Debian, and one archive of 12 MB with the parts that Debian does not have in the form we need: Wayland, the library that draws the windows (wlroots), the server for the graphics card, GTK, a terminal, a small browser, the server for remote desktop, and the desktop. (The first archive had 8 MB and no browser and no remote desktop; the number of packages and the times here are from that one.) Each is listed
   with its version, its sum, our patch and its licence, and a script builds all of them in a fresh Hurd.
 - **Time:** the archive is built in a quarter of an hour on one processor. Adding the desktop to a disk takes 2 minutes when the packages are there already; the login then answers after 16 seconds, and the desktop is there some seconds later.
-- **Proof:** the test starts the disk, sees the two halves of the desktop run, and takes a picture of the screen. By hand, over VNC: a click opens the terminal, and what one types arrives.
+- **Proof:** the test starts the disk, sees the two halves of the desktop run, and takes a picture of the screen. By hand, over VNC and over remote desktop: a wrong password is refused, the right one opens the desktop, a click opens the terminal, and what one types arrives.
 - **Two things that only a fresh machine showed.** The disk has no `xz`, so the archive could not be opened there; on the machine that built it, `xz` was of course installed. And a script that asks each program for its libraries stopped
   in silence at the first file that is not a program.
-- **The limits:** it runs as the administrator, because only that account may reach the screen. No sound, no remote desktop and no web browser in it yet. The menu's *Preferences* does nothing, for there is no program to open a file with.
+- **The limits:** the screen and the remote desktop are two sessions, a window of one does not show in the other. Sound goes over remote desktop only. The menu's *Preferences* does nothing, for there is no program to open a file with.
 
 ## Way 4: a menu entry
 
