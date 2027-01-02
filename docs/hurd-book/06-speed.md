@@ -100,6 +100,28 @@ These are a few cases, each tried once or twice. They say what can happen, not h
 **The other way** is a patch for disks without a journal. It writes folders later too, but always before the file entries that depend on them: 16.5 microseconds for creating and deleting. In the middle of hard work its disk still needed a person, so the
 journal is the better advice. A first form of this patch forgot the order. It was just as quick, and after a hard stop 49 of 50 saved files were broken. *Lesson:* a speed test alone would have called it finished.
 
+## Every message a little quicker
+
+Asking about a file is four messages: two questions from the program to the file server, and two answers. We looked 3000 times where the processor is during the cheapest such question. About a third of the time went into the registers for
+computing with fractions. When the kernel changed from one thread to another, it left the old contents in them, and the first instruction that used them stopped with a trap, so that they could be exchanged then. That was clever
+when few programs computed. Today the C library copies memory with these registers, so nearly every thread trapped, each time.
+
+The patch exchanges them in the change itself. Linux took the same step years ago.
+
+| Microseconds | Before | After |
+|---|---|---|
+| stat | 6.55 | 5.27 |
+| read 1 byte | 3.36 | 3.02 |
+| a byte through a pipe | 3.68 | 2.97 |
+| a byte to another program and back | 8.40 | 6.69 |
+| start a program and wait | 483 | 457 |
+
+**How do we know that the registers are still right?** A mistake here would not crash; it would give a wrong number in somebody's calculation, some day. So a test lets twelve threads hold values of their own in all these registers and compares
+them after the others have run: 688,800 checks on one processor and 1,466,400 on four, none wrong. And because a test that finds nothing proves nothing (section 3.6), the kernel was broken on purpose, one register in one of 3000 changes:
+the test found it 117 times in 540,000.
+
+**What it does not do:** it does not bring `stat` near macOS, which needs 0.5. For that the question itself must need fewer messages. The patch is not in a release yet.
+
 ## The plan, by what a person would notice
 
 | | What | State |
@@ -108,7 +130,7 @@ journal is the better advice. A first form of this patch forgot the order. It wa
 | 2 | asking for the time | done by the same work. Below 0.20 would need a page that programs can read without asking; nobody would feel it |
 | 3 | pipes, local sockets, poll | five times as quick, without touching them |
 | 4 | creating files | done with a journal; the disks of way 1 are made with one |
-| 5 | asking about files, reading small pieces | being studied: 13 and 11 times macOS, and a journal adds to it. In a first profile about a third of the cheapest message to a file server goes into saving and loading the floating-point registers; not repaired yet |
+| 5 | asking about files, reading small pieces | being studied: 13 and 11 times macOS, and a journal adds to it. Each message is 10 to 20 % quicker with a patch. Next: no new mapping of the file for each small read, and fewer messages for a question |
 | 6 | drawing and compressing the picture on several processors | open. The kernel for several processors is not stable (section 3.9). The largest gain left for a remote desktop |
 
 What will stay: a read through a file server costs messages and a change from one program to another, and macOS's does not. That difference is the price of a design in which a broken file system is a broken program, not a dead machine.
