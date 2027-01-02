@@ -26,4 +26,6 @@ The disk of way 1 has no journal: after a hard stop the next start may wait for 
 
 `./test.sh debootstrap ./run.sh debootstrap` starts a machine, logs in, looks whether packages and network are in order, and ends it; GitHub does that with ways 1 and 3 on a clean computer at each change.
 
+`./run.sh desktop & python3 film.py 5900 out/soul-os.webp` films a locked desktop disk as a person would use it: password, terminal, browser, two windows, overview. It needs Pillow. GitHub records the film anew at each build of the desktop.
+
 Everything the scripts make lies in `out/`. With KVM (`/dev/kvm`) each way takes minutes, without it hours. Podman without root needs the package `crun` to use KVM; else the scripts take Docker if it is there.

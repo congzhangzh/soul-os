@@ -2,6 +2,10 @@
 
 A modern desktop that is to run on GNU Hurd, grown on Linux first. [The plan](docs/VISION.v1.txt).
 
+![Soul OS on the GNU Hurd: the locked screen, the password, a terminal that names its kernel, two windows side by side, a page from the web, and all windows at once](https://raw.githubusercontent.com/congzhangzh/soul-os/demo/soul-os.webp)
+
+*No Linux under this desktop: the kernel is GNU Mach, the system is the Hurd. Filmed by [a script](hurd/start/film.py) from the screen of the disk that we give away; only the waiting is shortened.*
+
 **Now: phase I, the container.** [Soul Desktop](https://github.com/congzhangzh/soul-desktop) on Debian forky (the next release), with D-Bus,
 PipeWire, the desktop portals and Chromium. It uses the Linux kernel of the computer it runs on. The same desktop over RDP: [rdp/](rdp/README.md).
 
