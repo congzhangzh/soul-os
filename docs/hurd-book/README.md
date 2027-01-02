@@ -20,7 +20,7 @@ It is finished when the work is. What came out when is told elsewhere, [batch by
 | [3. How it works](03-how-it-works.md) | each layer: what was missing, what we did, the trap, the proof, the limit | full for what exists |
 | [4. Four ways to start a Hurd](04-start.md) | from nothing to a login, each with one command | half: three ways proved, two of them on a clean machine, and the desktop by one script; the fourth is open |
 | [5. Living with everybody else's software](05-compatibility.md) | why one shared layer beats a patch in every program; Python and uv as the example | half: uv runs; other tools, and the C library, are open |
-| [6. Speed](06-speed.md) | the Hurd, Linux and macOS in one test; where the time goes and what will be done | half: the clock repaired, measured and tested; creating files too; reading and several processors open |
+| [6. Speed](06-speed.md) | the Hurd, Linux and macOS in one test; where the time goes and what will be done | half: the clock repaired, measured and tested; creating files measured, but not safe yet; reading and several processors open |
 | [7. What comes next](07-future.md) | the plan, in order, and how to help | full, and changing |
 | [Sources](sources.md) | every work that is cited | |
 

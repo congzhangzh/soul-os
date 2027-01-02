@@ -18,7 +18,7 @@ the file system, the network and everything else into one kernel address space [
 | read 64 KB of a file in memory | 13 | 13 | 2.7 | 1.5 | 9 |
 | stat | 6.7 | 6.4 | 0.8 | 0.5 | 13 |
 | open and close a file | 5.6 | 5.5 | 2.0 | 4.3 | 1.3 |
-| **create and delete a file** | 421 | **25** | 37 | 29 | 0.9 |
+| **create and delete a file** | 421 | **25**, with a journal: not on the new disks yet | 37 | 29 | 0.9 |
 | **a byte through a pipe** | 22 | **3.6** | 0.8 | 0.4 | 9 |
 | **poll, nothing there** | 25 | **3.6** | 0.4 | 5.6 | 0.6 |
 | **a byte to another program and back** | 44 | **8.3** | 5.5 | 3.3 | 2.6 |
@@ -95,12 +95,15 @@ switched on, with one command on a disk that is not in use: `tune2fs -j`.
 
 These are a few cases, each tried once or twice. They say what can happen, not how often.
 
+**Why the new disks do not have it yet.** A journal and the faster clock together brought a new fault: of 34 new systems, 18 stood still in their first start. With only one of the two, or neither, none of 88 did. Each had been tested well, and together they had passed a few first starts, by luck; a clean machine at
+GitHub showed the fault before a release carried it. Until the cause is found, way 1 makes its disk without a journal, and creating a file costs what it always did.
+
 **The price** is 3 microseconds for each question about a file, and 2 for each small read.
 
 **What still works with it:** the same tests as before, on a disk with a journal and Debian's own file server: 76 of 76 for the event calls, Wayland's 148 cases with the same result as without, and 50 of 50 for PipeWire.
 
 **The other way** is a patch for disks without a journal. It writes folders later too, but always before the file entries that depend on them: 16.5 microseconds for creating and deleting. In the middle of hard work its disk still needed a person, so the
-journal is the better advice. A first form of this patch forgot the order. It was just as quick, and after a hard stop 49 of 50 saved files were broken. *Lesson:* a speed test alone would have called it finished.
+journal will be the better advice, once it is safe. A first form of this patch forgot the order. It was just as quick, and after a hard stop 49 of 50 saved files were broken. *Lesson:* a speed test alone would have called it finished.
 
 ## Every message a little quicker
 
@@ -131,7 +134,7 @@ the test found it 117 times in 540,000.
 | 1 | the clock | done, on a test machine |
 | 2 | asking for the time | done by the same work. Below 0.20 would need a page that programs can read without asking; nobody would feel it |
 | 3 | pipes, local sockets, poll | five times as quick, without touching them |
-| 4 | creating files | done with a journal; the disks of way 1 are made with one |
+| 4 | creating files | a journal does it, but together with the faster clock new systems stand still; taken back until the cause is found |
 | 5 | asking about files, reading small pieces | being studied: 13 and 11 times macOS, and a journal adds to it. Each message is 10 to 20 % quicker with a patch. Next: no new mapping of the file for each small read, and fewer messages for a question |
 | 6 | drawing and compressing the picture on several processors | open. The kernel for several processors is not stable (section 3.9). The largest gain left for a remote desktop |
 

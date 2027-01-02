@@ -16,8 +16,8 @@ So "fit for every day" is a list, and each line has a test. A line counts when t
 
 | # | A day needs | Done when | Today |
 |---|---|---|---|
-| 1 | a machine that never stands still | 24 hours of ordinary work on three machines, no standstill | **no:** one older machine stood still twice, a new one once in its first start; the cause is being looked for, and nothing else goes before it |
-| 2 | nothing lost when it ends without warning | cut off in the middle of writing, it comes back by itself and saved files are whole | the test exists and has passed with a journal; line 1 decides whether the journal stays as it is |
+| 1 | a machine that never stands still | 24 hours of ordinary work on three machines, no standstill | **no:** two faults. An older machine's file system stood still after `sync`: cause found, repair in test. New systems with a journal and the faster clock stand still in one first start of two: the journal is taken back, the cause open |
+| 2 | nothing lost when it ends without warning | cut off in the middle of writing, it comes back by itself and saved files are whole | not yet: it needs the journal, and that waits for line 1 |
 | 3 | from the start to the desktop without a question | under 20 seconds to a desktop that answers | a login after 16 seconds; the desktop comes by itself, its time is not measured |
 | 4 | my own account | an ordinary user with a password; nothing of the desktop runs as root | over the remote connection yes; on the machine's own screen no |
 | 5 | the web | a browser in the dock, an hour of reading and writing in it | the browser works, but is not on the new disk |
@@ -30,9 +30,11 @@ So "fit for every day" is a list, and each line has a test. A line counts when t
 
 Lines 1 and 2 are the kernel and the files. Lines 3 to 6 are one piece of work: the finished parts come onto the disk that a script makes. Lines 7 to 11 come after that.
 
+A second browser is a choice too: Firefox and Chromium both run as windows from a Linux machine beside the Hurd, until one of them runs on the Hurd itself.
+
 ## Soon
 
-1. **Speed** (chapter 6): the clock, and creating files, are done on test machines; asking about files and reading small pieces next. Then a journal on every new disk.
+1. **Speed** (chapter 6): the clock, and creating files, are done on test machines; asking about files and reading small pieces next. Then a journal on every new disk, when it is safe.
 2. **The four ways on a clean machine:** the third and the fourth finished, and all of them run by a robot after each change, so that "works for us" becomes "works".
 3. **Sound over a slow line:** the repaired server keeps a good setting; it still has to find one when nothing moves on the screen.
 4. **The other tools a developer types on the first evening,** now that uv runs, and a ready uv to download.
