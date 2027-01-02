@@ -1,5 +1,5 @@
 #!/bin/bash
-# build-gnumach.sh [up|smp]...: GNU Mach with our patches, built on Linux for the Hurd (amd64), with Debian's options. Result: out/gnumach-KIND.gz
+# build-gnumach.sh [up|smp]...: GNU Mach with the patches gnumach-*.patch, built on Linux for the Hurd (amd64), with Debian's options. Result: out/gnumach-KIND.gz
 #   Needs: git gcc make flex bison autoconf automake. WORK=... is the folder for it (default: ./work). Half a minute on 8 processors.
 # Install: copy it to the Hurd's /boot and give it a menu entry of its own in /boot/grub/grub.cfg; keep the old kernel as the second one.
 set -euo pipefail
