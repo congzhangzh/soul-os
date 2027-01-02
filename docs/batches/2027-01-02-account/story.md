@@ -27,4 +27,4 @@ Sound, and the machine's own screen behind a password, come in the same release:
 - **Everybody knows the password.** Only your own computer can reach the machine. Change the password with `passwd` before you let another computer in.
 - **The browser is for pages you trust.** The walls that a browser builds around each page on Linux do not exist on the Hurd yet. Sound and video in pages are not tested.
 - **End it with `sudo halt`.** If the machine just stops, its next start may ask a question about the disk.
-- **Over a long line it can lag.** And where the line loses data, a letter you typed can now and then appear twice or three times. On your own computer neither has to happen.
+- **Over a long line it can lag.** And where the line loses data, a letter you typed can now and then appear twice or three times. On our own computer, with nothing but the computer between the two, we have seen neither.

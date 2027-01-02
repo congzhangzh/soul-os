@@ -18,7 +18,7 @@ An operating system is judged by what a person can do with it, so this chapter c
 | put the machine into a private network | no | yes, as a tinc node |
 | start one from nothing | a ready image, or an installer with questions | one command (chapter 4) |
 
-The left column is what Debian's packages offered when we began; it is our own reading of them, not a survey.
+The middle column is what Debian's packages offered when we began; it is our own reading of them, not a survey.
 
 ## Speed: the limits that matter
 

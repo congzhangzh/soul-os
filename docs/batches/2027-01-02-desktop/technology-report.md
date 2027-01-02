@@ -29,7 +29,7 @@ Everything is drawn by the processor, in the 1280 by 800 that the virtual machin
 
 - **A fresh disk has no `xz`.** The archive is packed with it. Our older machine had the program, so the fault stayed hidden until the script met a disk of its own making. It is unpacked on Linux now.
 - **The licence that is no file.** libdrm has none; its words stand at the top of five source files. The first archive went without them and was never published. Now the build collects them, and it stops if any part has no licence text.
-- **A test client that could not point.** Our small VNC program clicked, and nothing happened. The fault was ours: without one word in its greeting, QEMU does not send positions. A person's viewer sends it. Before we repaired the product, we would have repaired something that was whole.
+- **A test client that could not point.** Our small VNC program clicked, and nothing happened. The fault was ours: without one word in its greeting, QEMU does not send positions. A person's viewer sends it. The product was right and the test was wrong: a repair at the product would have broken something that worked.
 
 ## 4. How we know
 
