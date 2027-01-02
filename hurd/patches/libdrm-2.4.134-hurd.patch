@@ -1,0 +1,357 @@
+diff -ruN --no-dereference a/hurd_drm.defs b/hurd_drm.defs
+--- a/hurd_drm.defs
++++ b/hurd_drm.defs
+@@ -0,0 +1,26 @@
++/* SPDX-License-Identifier: MIT
++ * One DRM request to the server behind /dev/dri/card0. The Hurd's ioctl() cannot carry these: its request numbers describe
++ * small, flat arguments, and DRM's structs are large and hold pointers. hurd_drm.h says what the bytes are. */
++subsystem hurd_drm 45000;
++
++#include <mach/std_types.defs>
++#include <mach/mach_types.defs>
++
++#ifdef HURD_DRM_IMPORTS
++HURD_DRM_IMPORTS
++#endif
++
++type drm_file_t = mach_port_copy_send_t
++#ifdef HURD_DRM_INTRAN
++	intran: HURD_DRM_INTRAN
++	intranpayload: HURD_DRM_INTRAN_PAYLOAD
++	destructor: HURD_DRM_DESTRUCTOR
++#endif
++;
++type drm_bytes_t = array[] of char;
++
++routine hurd_drm_call(
++	file: drm_file_t;
++	request: int;
++	argument: drm_bytes_t;
++	out answer: drm_bytes_t, dealloc);
+diff -ruN --no-dereference a/hurd_drm.h b/hurd_drm.h
+--- a/hurd_drm.h
++++ b/hurd_drm.h
+@@ -0,0 +1,65 @@
++/* SPDX-License-Identifier: MIT
++ * How a DRM request travels in hurd_drm_call(), the same for libdrm and the server.
++ *   argument: the request's struct, its pointers set to 0, then the arrays that the kernel would read, one behind the other
++ *   answer:   the struct as the kernel would leave it, then the arrays that it would write
++ * An array is in the answer if the caller's count had room for all of it; else only the new count tells. */
++#ifndef HURD_DRM_H
++#define HURD_DRM_H
++
++#include <stddef.h>
++#include <stdint.h>
++#include <string.h>
++#include "hurd_drm_types.h"
++
++#define HURD_DRM_STRUCT_MAX 256
++#define HURD_DRM_BYTES_MAX 65536
++
++struct hurd_drm_array {
++	uint16_t pointer, count;	/* where in the struct */
++	uint8_t count_size, size;	/* bytes of the count, and of one element; 0 ends the list */
++};
++struct hurd_drm_layout {
++	uint32_t request;
++	uint8_t to_server;		/* the arrays go there; else they come back */
++	struct hurd_drm_array arrays[4];
++};
++
++#define HURD_DRM_ARRAY(type, pointer, count, size) \
++	{ offsetof(struct type, pointer), offsetof(struct type, count), sizeof(((struct type *)0)->count), size }
++
++static const struct hurd_drm_layout hurd_drm_layouts[] = {
++	{ DRM_IOCTL_VERSION, 0, { HURD_DRM_ARRAY(drm_version, name, name_len, 1),
++		HURD_DRM_ARRAY(drm_version, date, date_len, 1), HURD_DRM_ARRAY(drm_version, desc, desc_len, 1) } },
++	{ DRM_IOCTL_MODE_GETRESOURCES, 0, { HURD_DRM_ARRAY(drm_mode_card_res, fb_id_ptr, count_fbs, 4),
++		HURD_DRM_ARRAY(drm_mode_card_res, crtc_id_ptr, count_crtcs, 4),
++		HURD_DRM_ARRAY(drm_mode_card_res, connector_id_ptr, count_connectors, 4),
++		HURD_DRM_ARRAY(drm_mode_card_res, encoder_id_ptr, count_encoders, 4) } },
++	{ DRM_IOCTL_MODE_GETCONNECTOR, 0, { HURD_DRM_ARRAY(drm_mode_get_connector, encoders_ptr, count_encoders, 4),
++		HURD_DRM_ARRAY(drm_mode_get_connector, modes_ptr, count_modes, sizeof(struct drm_mode_modeinfo)),
++		HURD_DRM_ARRAY(drm_mode_get_connector, props_ptr, count_props, 4),
++		HURD_DRM_ARRAY(drm_mode_get_connector, prop_values_ptr, count_props, 8) } },
++	{ DRM_IOCTL_MODE_SETCRTC, 1, { HURD_DRM_ARRAY(drm_mode_crtc, set_connectors_ptr, count_connectors, 4) } },
++	{ DRM_IOCTL_MODE_DIRTYFB, 1, { HURD_DRM_ARRAY(drm_mode_fb_dirty_cmd, clips_ptr, num_clips, 8) } },
++};
++
++static inline const struct hurd_drm_layout *hurd_drm_layout(uint32_t request) {
++	for (size_t i = 0; i < sizeof(hurd_drm_layouts) / sizeof(hurd_drm_layouts[0]); i++) {
++		if (hurd_drm_layouts[i].request == request) {
++			return &hurd_drm_layouts[i];
++		}
++	}
++	return NULL;
++}
++
++/* counts and pointers, little-endian as on every Hurd */
++static inline uint64_t hurd_drm_get(const void *at, size_t offset, size_t size) {
++	uint64_t v = 0;
++	memcpy(&v, (const char *)at + offset, size);
++	return v;
++}
++
++static inline void hurd_drm_put(void *at, size_t offset, size_t size, uint64_t v) {
++	memcpy((char *)at + offset, &v, size);
++}
++
++#endif
+diff -ruN --no-dereference a/hurd_drm_types.h b/hurd_drm_types.h
+--- a/hurd_drm_types.h
++++ b/hurd_drm_types.h
+@@ -0,0 +1,9 @@
++/* SPDX-License-Identifier: MIT
++ * The C types of hurd_drm.defs */
++#ifndef HURD_DRM_TYPES_H
++#define HURD_DRM_TYPES_H
++#include <mach/port.h>
++typedef mach_port_t drm_file_t;
++typedef char *drm_bytes_t;
++typedef const char *const_drm_bytes_t;
++#endif
+diff -ruN --no-dereference a/meson.build b/meson.build
+--- a/meson.build
++++ b/meson.build
+@@ -264,6 +264,17 @@
+   config_file, format_mod_static_table
+ ]
+ 
++if host_machine.system() == 'gnu'
++  # requests go to the server behind the file as an RPC, see hurd_drm.defs
++  libdrm_files += files('xf86drmHurd.c')
++  libdrm_files += custom_target('hurd_drm_user',
++    input : 'hurd_drm.defs',
++    output : ['hurd_drm_user.c', 'hurd_drm_user.h'],
++    command : [find_program('mig'), '-n', '-user', '@OUTPUT0@', '-header', '@OUTPUT1@', '-server', '/dev/null',
++      '-DHURD_DRM_IMPORTS=import "hurd_drm_types.h";', '@INPUT@'],
++  )
++endif
++
+ # Build an unversioned so on android
+ if android
+   libdrm_kw = {}
+diff -ruN --no-dereference a/xf86drm.c b/xf86drm.c
+--- a/xf86drm.c
++++ b/xf86drm.c
+@@ -76,6 +76,9 @@
+ #endif
+ 
+ #include "xf86drm.h"
++#ifdef __GNU__
++#include "xf86drmHurd.h"
++#endif
+ #include "libdrm_macros.h"
+ #include "drm_fourcc.h"
+ 
+@@ -693,7 +696,11 @@
+     int ret;
+ 
+     do {
++#ifdef __GNU__
++        ret = hurdDrmIoctl(fd, request, arg);
++#else
+         ret = ioctl(fd, request, arg);
++#endif
+     } while (ret == -1 && (errno == EINTR || errno == EAGAIN));
+     return ret;
+ }
+diff -ruN --no-dereference a/xf86drmHurd.c b/xf86drmHurd.c
+--- a/xf86drmHurd.c
++++ b/xf86drmHurd.c
+@@ -0,0 +1,186 @@
++/* SPDX-License-Identifier: MIT
++ * drmIoctl() on the GNU Hurd: the request goes to the server behind the file as one RPC, its arrays packed behind its struct. */
++#include <errno.h>
++#include <hurd.h>
++#include <hurd/fd.h>
++#include <hurd/io.h>
++#include <mach/mig_errors.h>
++#include <pthread.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/mman.h>
++#include "drm.h"
++#include "hurd_drm.h"
++#include "hurd_drm_user.h"
++#include "xf86drmHurd.h"
++
++/* At a fork Mach gives a shared mapping that is smaller than its memory object a copy of its own, in the parent too: the server
++ * would see nothing of what is drawn from then on. So before a fork every mapping of a card's memory is marked as not inherited.
++ * Programs call mmap() themselves, so here is only noted which objects these are. */
++static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++static mach_port_t *objects;		/* their names, as vm_region() gives them */
++static int object_count;
++
++static mach_port_t object_at(vm_address_t *at, vm_size_t *size, vm_inherit_t *inherit) {
++	vm_prot_t prot, max;
++	boolean_t shared;
++	mach_port_t name;
++	vm_offset_t offset;
++	return vm_region(mach_task_self(), at, size, &prot, &max, inherit, &shared, &name, &offset) ? MACH_PORT_DEAD : name;
++}
++
++static void before_fork(void) {
++	vm_address_t at = 0;
++	vm_size_t size;
++	vm_inherit_t inherit;
++	mach_port_t name;
++	pthread_mutex_lock(&lock);
++	for (; object_count && (name = object_at(&at, &size, &inherit)) != MACH_PORT_DEAD; at += size) {
++		for (int i = 0; i < object_count && MACH_PORT_VALID(name); i++) {
++			if (objects[i] == name && inherit == VM_INHERIT_SHARE) {
++				vm_inherit(mach_task_self(), at, size, VM_INHERIT_NONE);
++			}
++		}
++		if (MACH_PORT_VALID(name)) {
++			mach_port_deallocate(mach_task_self(), name);
++		}
++	}
++}
++
++static void after_fork(void) { pthread_mutex_unlock(&lock); }
++static void at_fork(void) { pthread_atfork(before_fork, after_fork, after_fork); }
++
++static error_t note_object(int fd) {
++	static pthread_once_t once = PTHREAD_ONCE_INIT;
++	mach_port_t rd = MACH_PORT_NULL, wr = MACH_PORT_NULL, name;
++	vm_address_t at = 0;
++	vm_size_t size;
++	vm_inherit_t inherit;
++	int i;
++	error_t err = HURD_DPORT_USE(fd, io_map(port, &rd, &wr));
++	if (err) {
++		return err;
++	}
++	err = vm_map(mach_task_self(), &at, vm_page_size, 0, TRUE, rd, 0, FALSE, VM_PROT_READ, VM_PROT_READ, VM_INHERIT_NONE);
++	mach_port_deallocate(mach_task_self(), rd);
++	if (MACH_PORT_VALID(wr)) {
++		mach_port_deallocate(mach_task_self(), wr);
++	}
++	if (err) {
++		return err;
++	}
++	vm_address_t page = at;
++	name = object_at(&at, &size, &inherit);
++	vm_deallocate(mach_task_self(), page, vm_page_size);
++	if (!MACH_PORT_VALID(name)) {
++		return EIO;
++	}
++	pthread_once(&once, at_fork);
++	pthread_mutex_lock(&lock);
++	for (i = 0; i < object_count && objects[i] != name; i++) {
++	}
++	if (i == object_count) {
++		mach_port_t *more = realloc(objects, (i + 1) * sizeof(*more));
++		if (more) {
++			objects = more;
++			objects[object_count++] = name;		/* and its right is kept */
++			name = MACH_PORT_NULL;
++		} else {
++			err = ENOMEM;
++		}
++	}
++	pthread_mutex_unlock(&lock);
++	if (name != MACH_PORT_NULL) {
++		mach_port_deallocate(mach_task_self(), name);
++	}
++	return err;
++}
++
++int hurdDrmIoctl(int fd, unsigned long request, void *arg) {
++	size_t size = (request >> 16) & 0x1fff;
++	const struct hurd_drm_layout *layout = hurd_drm_layout(request);
++	char head[HURD_DRM_STRUCT_MAX] = {0}, *out = head, *in = NULL;
++	size_t out_size = size, room[4] = {0};
++	mach_msg_type_number_t in_size = 0;
++	error_t err;
++	int n = 0;
++
++	if (size > sizeof(head) || (size && !arg)) {
++		errno = EINVAL;
++		return -1;
++	}
++	if (size) {
++		memcpy(head, arg, size);
++	}
++	for (; layout && n < 4 && layout->arrays[n].size; n++) {
++		const struct hurd_drm_array *a = &layout->arrays[n];
++		const void *p = (void *)(uintptr_t)hurd_drm_get(arg, a->pointer, 8);
++		uint64_t count = hurd_drm_get(arg, a->count, a->count_size);
++		if (!layout->to_server) {
++			room[n] = p ? count : 0;
++		} else if (count) {
++			if (!p || count > (HURD_DRM_BYTES_MAX - out_size) / a->size) {
++				err = p ? EINVAL : EFAULT;
++				goto done;
++			}
++			char *bigger = malloc(out_size + count * a->size);
++			if (!bigger) {
++				err = ENOMEM;
++				goto done;
++			}
++			memcpy(bigger, out, out_size);
++			memcpy(bigger + out_size, p, count * a->size);
++			out_size += count * a->size;
++			if (out != head) {
++				free(out);
++			}
++			out = bigger;
++		}
++	}
++	for (int i = 0; i < n; i++) {		/* our addresses are nobody's business */
++		const struct hurd_drm_array *a = &layout->arrays[i];
++		hurd_drm_put(out, a->pointer, 8, 0);
++		if (!layout->to_server && !room[i]) {
++			hurd_drm_put(out, a->count, a->count_size, 0);
++		}
++	}
++
++	err = HURD_DPORT_USE(fd, hurd_drm_call(port, (int)(uint32_t)request, out, out_size, &in, &in_size));
++	if (err == MIG_BAD_ID) {
++		err = ENOTTY;			/* some other file */
++	}
++	if (!err && (request & IOC_OUT)) {
++		size_t at = size;
++		if (in_size < size) {
++			err = EIO;
++			goto done;
++		}
++		memcpy(head, in, size);
++		for (int i = 0; i < n; i++) {
++			const struct hurd_drm_array *a = &layout->arrays[i];
++			hurd_drm_put(head, a->pointer, 8, hurd_drm_get(arg, a->pointer, 8));
++			uint64_t count = hurd_drm_get(head, a->count, a->count_size);
++			if (layout->to_server || !count || count > room[i]) {
++				continue;
++			}
++			if (count > (in_size - at) / a->size) {
++				err = EIO;
++				goto done;
++			}
++			memcpy((void *)(uintptr_t)hurd_drm_get(arg, a->pointer, 8), in + at, count * a->size);
++			at += count * a->size;
++		}
++		memcpy(arg, head, size);
++	}
++	if (!err && request == DRM_IOCTL_MODE_MAP_DUMB) {
++		err = note_object(fd);
++	}
++done:
++	if (in) {
++		munmap(in, in_size);
++	}
++	if (out != head) {
++		free(out);
++	}
++	return err ? __hurd_dfail(fd, err) : 0;
++}
+diff -ruN --no-dereference a/xf86drmHurd.h b/xf86drmHurd.h
+--- a/xf86drmHurd.h
++++ b/xf86drmHurd.h
+@@ -0,0 +1,5 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef XF86DRM_HURD_H
++#define XF86DRM_HURD_H
++int hurdDrmIoctl(int fd, unsigned long request, void *arg);
++#endif

@@ -11,7 +11,7 @@ touch "$top/mine"
 
 say "Debian's packages for building"
 apt-get update -q > apt.update.log 2>&1 || { tail -5 apt.update.log; exit 1; }
-apt-get install -y -q --no-install-recommends gcc g++ libc6-dev make patch xz-utils meson ninja-build pkgconf libffi-dev libexpat1-dev libpixman-1-dev libxkbcommon-dev \
+apt-get install -y -q --no-install-recommends gcc g++ libc6-dev hurd-dev gnumach-dev mig make patch xz-utils meson ninja-build pkgconf libffi-dev libexpat1-dev libpixman-1-dev libxkbcommon-dev \
     hwdata wayland-protocols libfcft-dev libutf8proc-dev libtllist-dev libfontconfig-dev xkb-data libpng-dev python3 python3-gi \
     libgtk-4-dev libgirepository1.0-dev gobject-introspection librsvg2-dev libxcb-icccm4-dev libxcb-ewmh-dev \
     libsndfile1-dev libdbus-1-dev gettext libglib2.0-dev liblua5.4-dev cmake libssl-dev libpam0g-dev libcjson-dev libaom-dev libopus-dev > apt.log 2>&1 || { tail -5 apt.log; exit 1; }
@@ -35,6 +35,8 @@ make_one() {
 say "eventfds"; rm -rf eventfds; cp -r "$here/../eventfds" .; make -C eventfds install > eventfds.log 2>&1
 make_one wayland-1.26.0 -Ddocumentation=false -Ddtd_validation=false -Dtests=false
 make_one libdrm-2.4.134 -Dauto_features=disabled -Dtests=false -Dc_args="$CFLAGS -DPATH_MAX=4096"
+say "the screen: the server behind /dev/dri/card0, and the starter that hands over keyboard and mouse"
+rm -rf screen; cp -r "$here/../screen" .; make -C screen install LIBDRM="$top/libdrm-2.4.134" > screen.log 2>&1 || { tail -25 screen.log; exit 1; }
 make_one wlroots-0.20.2 -Dbackends= -Drenderers= -Dallocators= -Dxwayland=disabled -Dsession=disabled -Dcolor-management=disabled -Dlibliftoff=disabled -Dexamples=false -Dwerror=false
 make_one foot-1.29.0 -Ddocs=disabled -Dterminfo=disabled -Dtests=false -Dwerror=false -Dc_args="$CFLAGS -DPATH_MAX=4096 -DSO_DOMAIN=39"
 make_one grim-1.5.0 -Djpeg=disabled -Dwerror=false
@@ -67,7 +69,8 @@ rm -rf /opt/soul; mkdir -p /opt/soul; cp -r $s/*.py $s/soul $s/LICENSE $s/libsou
 install -m 755 "$here/soul-screen" /usr/local/bin/soul-screen
 
 say "the archive"
-list=/usr/local/share/doc/hurd-desktop; mkdir -p $list; cp "$here/sources.list.txt" $list/
+list=/usr/local/share/doc/hurd-desktop; mkdir -p $list/screen; cp "$here/sources.list.txt" $list/
+cp "$here/../screen/README.md" $list/screen/; cp /usr/share/common-licenses/GPL-2 $list/screen/COPYING
 grep -v '^#' "$here/sources.list.txt" | while IFS='|' read -r file _; do n=${file%.tar.*}; for l in "$n"/COPYING* "$n"/LICENSE*; do [ ! -f "$l" ] || install -D -m 644 "$l" "$list/$n/$(basename "$l")"; done; done
 # libdrm has no licence file: its notices are the comments at the head of the five files that the library is made of
 mkdir -p $list/libdrm-2.4.134; for f in xf86drm.c xf86drmHash.c xf86drmRandom.c xf86drmSL.c xf86drmMode.c; do echo "$f"; sed '/^#include/,$d' "libdrm-2.4.134/$f"; done > $list/libdrm-2.4.134/LICENSE
@@ -78,7 +81,7 @@ find /usr/local /opt/soul /opt/freerdp-host -type f \( -name '*.so*' -o -perm -1
     while read -r l; do dpkg -S "$l" 2>/dev/null || dpkg -S "${l#/usr}" 2>/dev/null || true; done | sed 's/:.*//' | sort -u > packages.txt
 cp packages.txt $list/
 rm -rf pack; mkdir pack; tar -C / -c --exclude=usr/local/include --exclude='*.a' --exclude='*.pc' --exclude='gir-1.0' --exclude='__pycache__' --exclude=usr/local/share/locale \
-    --exclude=opt/freerdp-host/include --exclude=opt/freerdp-host/lib/cmake usr/local/bin usr/local/lib usr/local/share $([ ! -d /usr/local/etc ] || echo usr/local/etc) opt/soul opt/freerdp-host | tar -x -C pack
+    --exclude=opt/freerdp-host/include --exclude=opt/freerdp-host/lib/cmake usr/local/bin usr/local/sbin usr/local/lib usr/local/share $([ ! -d /usr/local/etc ] || echo usr/local/etc) opt/soul opt/freerdp-host | tar -x -C pack
 find pack -type f \( -name '*.so*' -o -perm -100 \) -exec sh -c 'head -c 4 "$1" | grep -q ELF && strip --strip-unneeded "$1"' _ {} \;
 tar --owner=0 --group=0 --numeric-owner --sort=name --mtime=@0 -C pack -cJf hurd-desktop.tar.xz usr opt
 say "ready: $top/hurd-desktop.tar.xz $(stat -c %s hurd-desktop.tar.xz) bytes"; sha256sum hurd-desktop.tar.xz

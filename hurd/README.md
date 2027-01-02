@@ -3,6 +3,8 @@
 - `eventfds/`: epoll, timerfd, signalfd and eventfd for the GNU Hurd, as a library in the program itself. It carries the name of the BSDs' library
   (epoll-shim), so Wayland finds it the way it does there. `make check` runs its test, `make control` the same test on Linux's own calls.
 - `patches/wayland-1.26.0-hurd.patch`: one word in the build file, the peer's credentials, the loop's descriptor for foreign loops, and a counter in the tests.
+- `screen/`: a small DRM server, so that an ordinary user can show pictures on the machine's own screen, with [its own page](screen/README.md).
+  `patches/libdrm-2.4.134-hurd.patch`: libdrm talks to it.
 - `patches/wlroots-0.20.2-hurd.patch`: the machine's own screen, keyboard and mouse (`backend/hurd/`), two names a newer xkbcommon
   has, and two lines in tinywl so that grim can take a picture.
 - `start/`: four ways to start a Hurd. `speed/`: a test of what the system costs. [The book](../docs/hurd-book/README.md) tells how all of it works.
@@ -23,15 +25,16 @@ That screen is one in memory; grim takes its picture.
 
 ## The machine's own screen, keyboard and mouse (2027-01-01)
 
-As root, with the Hurd's console running (Debian starts it with the two repeaters this needs, `--repeat=kbd` and `--repeat=mouse`):
+With the Hurd's console running (Debian starts it with the two repeaters this needs, `--repeat=kbd` and `--repeat=mouse`), and [the server](screen/README.md) started with
+`--console-held`. Root starts it, and it runs as USER, to whom `/dev/dri/card0` belongs:
 
-    WLR_BACKENDS=hurd WLR_RENDERER=pixman tinywl -s foot
+    soul-seat USER env XDG_RUNTIME_DIR=/run/user/UID WLR_BACKENDS=hurd WLR_RENDERER=pixman tinywl -s foot
 
 - The console leaves the screen while the desktop runs and draws its text again when the desktop ends (Alt+Escape in tinywl).
-- `WLR_HURD_MODE=1920x1080` picks another size than 1280x800. `WLR_HURD_NO_VMMOUSE=1` takes the plain PS/2 mouse.
+- `WLR_HURD_MODE=1920x1080` picks another size than 1280x800.
 - In QEMU (`-vga std`) the mouse's exact place and its wheel come over QEMU's own port. A plain PS/2 mouse has no wheel: the kernel does not pass it on.
 - The card is QEMU's and Bochs' (PCI 1234:1111) only. Real cards come later.
-- A desktop that is killed or crashes cannot give the text screen back: the last picture stays until a desktop starts and ends properly.
+- A desktop that is killed or crashes gives the text screen back too: the server and `soul-seat` see to it.
 - Hurd 0.9's console gives one mouse event less than a read has room for, so a read for one event gets nothing; we ask for 17.
 
 ## Soul Desktop (2027-01-01)
@@ -45,10 +48,9 @@ The whole of it runs on the machine's own screen: the dock, the menu bar, the cl
 2. gtk4-layer-shell 1.3.0: `-Dvapi=false`.
 3. Debian's python3-gi, python3-gi-cairo, python3-cairo, dconf-cli, librsvg2-common, adwaita-icon-theme, fonts-cantarell; foot with `ninja install`.
 4. Soul Desktop 20270101.3 with `patches/soul-desktop-20270101.3-hurd.patch`, then `WLROOTS=… soul/build.sh SOUL`.
-5. As root, `XDG_RUNTIME_DIR` a folder of its own (mode 700), `LD_LIBRARY_PATH=/usr/local/lib GI_TYPELIB_PATH=/usr/local/lib/girepository-1.0
-   XDG_DATA_DIRS=/usr/local/share:/usr/share bash SOUL/soul hurd`.
+5. Soul copied to `/opt/soul`; then as root `desktop/soul-screen start USER`. `LOCKED=1` before it: it starts locked.
 
-Not there: X11 programs, and what Soul asks Linux's /proc for (the inspector's numbers, who uses a camera). Not tried: the lock.
+Not there: X11 programs, and what Soul asks Linux's /proc for (the inspector's numbers, who uses a camera).
 
 ## A session over RDP, from the Hurd itself (2027-01-01)
 

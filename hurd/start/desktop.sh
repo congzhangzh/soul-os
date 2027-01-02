@@ -1,5 +1,5 @@
 #!/bin/bash
-# The desktop on a disk of way 1:  ./1-debootstrap.sh && ./desktop.sh && ./run.sh desktop      then an RDP program to 127.0.0.1:3388, user soul, password soul
+# The desktop on a disk of way 1:  ./1-debootstrap.sh && ./desktop.sh && ./run.sh desktop      then a VNC viewer on 127.0.0.1:5900 or an RDP program to 127.0.0.1:3388, user soul, password soul
 # PASSWORD=...: of the user soul (default: soul; only your own computer can reach the machine).  PUBLIC=1: a disk to give away, without your key for root (pack.sh)
 # It copies out/debootstrap.qcow2, starts the copy, adds Debian's packages and our archive (hurd/desktop/build.sh), and ends it. The first disk stays as it is.
 . "$(dirname "$0")/tools.sh"
@@ -39,10 +39,10 @@ in_hurd 'mkdir -p /etc/boot.d; printf "#!/bin/sh\n( sleep 6; exec /usr/local/bin
 # the system's own words go to the serial port; these stand on the screen until the desktop comes
 in_hurd 'cat /boot/grub/grub.cfg' | awk '{ print } /^menuentry / { for (i = 0; i < 9; i++) print "  echo"; print "  echo \"                                  Soul OS\"\n  echo\n  echo \"                 Your desktop will be here in a few seconds.\"" }' > /root/menu
 grep -q "Soul OS" /root/menu; in_hurd 'cat > /boot/grub/grub.cfg' < /root/menu
-in_hurd 'set -e; mkdir -p /etc/boot.d; printf "#!/bin/sh\n( for i in \$(seq 150); do [ -e /dev/cons/kbd ] && [ -e /dev/cons/mouse ] && break; sleep 0.2; done; exec /usr/local/bin/soul-screen start ) > /dev/null 2>&1 < /dev/null &\n" > /etc/boot.d/soul-screen; chmod 755 /etc/boot.d/soul-screen
+in_hurd 'set -e; mkdir -p /etc/boot.d; printf "#!/bin/sh\n( for i in \$(seq 150); do [ -e /dev/cons/kbd ] && [ -e /dev/cons/mouse ] && break; sleep 0.2; done; LOCKED=1 exec /usr/local/bin/soul-screen start ) > /dev/null 2>&1 < /dev/null &\n" > /etc/boot.d/soul-screen; chmod 755 /etc/boot.d/soul-screen
     grep -q boot.d /etc/rc.local || echo "run-parts /etc/boot.d" >> /etc/rc.local
     rm -f /etc/ssh/ssh_host_*; [ "'"${PUBLIC:-}"'" != 1 ] || { rm -rf /root/.ssh /root/.bash_history /var/log/*.log /var/cache/apt/*.bin /tmp/*; : > /etc/machine-id; rm -f /var/lib/dbus/machine-id; }
     sync; halt' || true
 for _ in $(seq 60); do grep -aqiE 'halted|In tight loop|power off' $OUT/$name.make.log && break; kill -0 $qemu 2>/dev/null || break; sleep 1; done
 kill $qemu 2>/dev/null || true; wait $qemu 2>/dev/null || true; trap - EXIT
-mv $disk.new $disk; mine $disk $OUT/$name.make*; say "ready: $disk     ./run.sh $name, then an RDP program to 127.0.0.1:3388, user soul, password soul"
+mv $disk.new $disk; mine $disk $OUT/$name.make*; say "ready: $disk     ./run.sh $name, then a VNC viewer on 127.0.0.1:5900 or an RDP program to 127.0.0.1:3388, user soul, password soul"

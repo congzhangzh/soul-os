@@ -1,13 +1,19 @@
 #!/bin/bash
-# soul-screen start|stop|state: Soul Desktop on the machine's own screen, as root (only root may reach the card). What it says: /var/log/soul-screen.log
-export XDG_RUNTIME_DIR=/run/soul-screen LD_LIBRARY_PATH=/usr/local/lib GI_TYPELIB_PATH=/usr/local/lib/girepository-1.0 XDG_DATA_DIRS=/usr/local/share:/usr/share
-export LC_ALL=C.UTF-8 HOME=/root PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
-pid=$XDG_RUNTIME_DIR/soul/pid
-runs() { [ -s $pid ] && kill -0 "$(cat $pid)" 2>/dev/null; }
+# soul-screen start|stop|state [USER]: USER's own Soul Desktop on the machine's own screen, through hurd/screen. As root. LOCKED=1: it asks for the password first. What it says: /var/log/soul-screen.log
+set -u; user=${2:-soul}; uid=$(id -u "$user") || exit 1; gid=$(id -g "$user"); run=/run/user/$uid; home=$(getent passwd "$user" | cut -d: -f6)
+card=/dev/dri/card0; pid=$run/soul/pid
+runs() { [ -s "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; }
 case ${1:-} in
-start) ! runs || exit 0; rm -rf $XDG_RUNTIME_DIR; mkdir -p -m 700 $XDG_RUNTIME_DIR; cd /root || exit 1
-       setsid bash /opt/soul/soul hurd > /var/log/soul-screen.log 2>&1 < /dev/null & ;;
-stop)  ! runs || bash /opt/soul/soul stop ;;
+start) ! runs || exit 0; cd "$home" || exit 1
+       install -d -m 755 /run/user /dev/dri; install -d -m 700 -o "$user" -g "$gid" "$run"
+       # the card is this user's for as long as they have the screen; soul-seat keeps the console away, so its server need not
+       settrans -fg $card 2> /dev/null; [ -e $card ] || touch $card      # the plain file again, also when its server has died
+       chown "$user:$gid" $card; chmod 600 $card
+       settrans -afg $card /usr/local/sbin/hurd-drm --console-held < /dev/null > /var/log/soul-screen.log 2>&1 || { cat /var/log/soul-screen.log >&2; exit 1; }
+       setsid env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$home" USER="$user" LOGNAME="$user" SHELL=/bin/bash LANG=C.UTF-8 XDG_RUNTIME_DIR="$run" \
+           XDG_DATA_DIRS=/usr/local/share:/usr/share GI_TYPELIB_PATH=/usr/local/lib/girepository-1.0 LD_LIBRARY_PATH=/usr/local/lib ${LOCKED:+SOUL_LOCKED=1} \
+           /usr/local/sbin/soul-seat "$user" bash /opt/soul/soul hurd >> /var/log/soul-screen.log 2>&1 < /dev/null & ;;
+stop)  ! runs || kill "$(cat "$pid")" ;;
 state) if runs; then echo "the desktop runs"; else echo "the desktop does not run"; exit 1; fi ;;
 *)     sed -n '2s/^# //p' "$0"; exit 2 ;;
 esac

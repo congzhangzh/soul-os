@@ -3,7 +3,7 @@ name: hurd-desktop-build
 on:
   push:
     branches: [feature-desktop-daily]
-    paths: [hurd/desktop/**, hurd/start/**, hurd/patches/**, hurd/rdp/**, hurd/web/**, hurd/soul/**, hurd/eventfds/**, .github/workflows/hurd-desktop-build.yml]
+    paths: [hurd/desktop/**, hurd/start/**, hurd/patches/**, hurd/rdp/**, hurd/web/**, hurd/soul/**, hurd/screen/**, hurd/eventfds/**, .github/workflows/hurd-desktop-build.yml]
   workflow_dispatch:
 permissions:
   contents: read

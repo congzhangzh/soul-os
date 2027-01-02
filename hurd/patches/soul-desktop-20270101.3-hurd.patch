@@ -1,6 +1,15 @@
+diff -ruN --no-dereference a/compositor.py b/compositor.py
 --- a/compositor.py
 +++ b/compositor.py
-@@ -1462,6 +1462,11 @@
+@@ -117,6 +117,7 @@
+             os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
+         if fd < 0:
+             sys.exit("Soul could not start its display")
++        os.environ.pop("WLR_HURD_INPUT", None)      # the open keyboard and mouse were for the core alone
+         self.loop.add_reader(fd, lambda: self.dispatch())
+         self.kick()
+ 
+@@ -1462,6 +1463,11 @@
          await run("systemctl", "--user", "unset-environment", *names, "DCONF_PROFILE")
  
  
@@ -12,13 +21,15 @@
  async def main():
      saved = code_saved()
      soul = Soul()
-@@ -1469,11 +1474,11 @@
+@@ -1469,11 +1475,13 @@
      viewer = None
      if os.environ["SOUL_NAME"] == "soul-desktop":       # before the display: its server looks for this one at once
          viewer = f"{os.environ['XDG_RUNTIME_DIR']}/sway-ipc.{os.getuid()}.{os.getpid()}.sock"
 -        await asyncio.start_unix_server(lambda *ends: soul.serve_viewer(*ends), viewer)
 +        await unix_server(lambda *ends: soul.serve_viewer(*ends), viewer)
      soul.start()
++    if os.environ.pop("SOUL_LOCKED", ""):       # before the first picture; not for a Soul inside this one
++        soul.lock()
      for sig in (signal.SIGTERM, signal.SIGINT):
          soul.loop.add_signal_handler(sig, soul.done.set)
 -    server = await asyncio.start_unix_server(lambda *ends: soul.serve(*ends), f"{STATE}/control.sock")
@@ -26,6 +37,7 @@
      # The unix socket is the door. For debugging, SOUL_DOOR_TCP=127.0.0.1:47000 adds TCP, with a token.
      if tcp := os.environ.get("SOUL_DOOR_TCP"):
          token = secrets.token_urlsafe(24)
+diff -ruN --no-dereference a/core.c b/core.c
 --- a/core.c
 +++ b/core.c
 @@ -5,7 +5,9 @@
@@ -48,13 +60,26 @@
  	wlr_log_init(WLR_ERROR, NULL);
  	S.cb = cb;
  	wl_list_init(&S.windows);
+diff -ruN --no-dereference a/recording.py b/recording.py
+--- a/recording.py
++++ b/recording.py
+@@ -95,6 +95,8 @@
+         has the device open too, but not that. Looking at every program costs something: so only for a while after a
+         camera was opened, and while one is watched."""
+         libc = ctypes.CDLL(None)
++        if not hasattr(libc, "inotify_init1"):      # the Hurd: no cameras there either
++            return
+         ear = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+         known, until = {}, time.monotonic() + 15
+         try:
+diff -ruN --no-dereference a/soul b/soul
 --- a/soul
 +++ b/soul
 @@ -133,6 +133,9 @@
                fi
                # A login on a seat gets a privilege (CAP_WAKE_ALARM) that sandboxes refuse: GTK then has no icons and aborts.
                drop=(setpriv --ambient-caps=-all --inh-caps=-all); start ;;
-+    hurd)     # the machine's own screen under the GNU Hurd, as root: its console lends us keyboard, mouse and screen
++    hurd)     # the machine's own screen under the GNU Hurd; soul-screen starts it there and hands over keyboard and mouse
 +              unset WAYLAND_DISPLAY WAYLAND_SOCKET
 +              export SOUL_NAME=soul-hurd WLR_BACKENDS=hurd; start ;;
      entry)    command=$here/soul

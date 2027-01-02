@@ -1,7 +1,7 @@
 # The desktop's own parts, in the order in which they are built. Everything else comes from Debian's packages.
 # file | sha256 | where it comes from | our patch (hurd/patches/) | licence
 wayland-1.26.0.tar.xz|64176eaa46e4969903e286f8e5ef8331affc17fdf03ac9b58381d2b23162b7a3|https://gitlab.freedesktop.org/wayland/wayland/-/releases/1.26.0/downloads/wayland-1.26.0.tar.xz|wayland-1.26.0-hurd.patch|MIT
-libdrm-2.4.134.tar.xz|ac5e74d157830eb8bee44c6a6bf3ad49774ef0dd2a72bdad74a8f20308b52a95|https://dri.freedesktop.org/libdrm/libdrm-2.4.134.tar.xz||MIT
+libdrm-2.4.134.tar.xz|ac5e74d157830eb8bee44c6a6bf3ad49774ef0dd2a72bdad74a8f20308b52a95|https://dri.freedesktop.org/libdrm/libdrm-2.4.134.tar.xz|libdrm-2.4.134-hurd.patch|MIT
 wlroots-0.20.2.tar.gz|80c567d2ed4efb2cfa6b077f22c7a710d9c78ba4e185a75e8694001114af0733|https://gitlab.freedesktop.org/wlroots/wlroots/-/releases/0.20.2/downloads/wlroots-0.20.2.tar.gz|wlroots-0.20.2-hurd.patch|MIT
 foot-1.29.0.tar.gz|52020beae63a66e747d8712e07d5dbf36c2133b04b7153dc53e1366f085a4e38|https://codeberg.org/dnkl/foot/archive/1.29.0.tar.gz||MIT
 grim-1.5.0.tar.gz|99708950205d5bfd2e769519fcb6423a9f545175a29c46c7c1cf7965afc4b8eb|https://gitlab.freedesktop.org/emersion/grim/-/releases/v1.5.0/downloads/grim-1.5.0.tar.gz||MIT

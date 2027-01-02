@@ -30,14 +30,18 @@ if [ -n "${CUT:-}" ] && [ $ok = 0 ]; then      # files saved with sync, then tho
         sleep 8; n=$(ls /root/busy | wc -l); echo "cut off while it makes files, $n folders so far"; [ "$n" -gt 20 ]'; ok=$?
     cut=1; touch "$out/$name.cut"
 fi
-# the desktop: its two halves run, and the machine's screen shows more than a black field; the picture stays in OUT
+# the desktop on the screen: it starts locked, as the user soul, and the machine's screen shows more than a black field; the picture stays in OUT
 if [ "$name" = desktop ] && [ $ok = 0 ]; then
-    for _ in $(seq 60); do in_hurd 'soul-screen state > /dev/null && pgrep -f /opt/soul/dock.py > /dev/null' && break; sleep 2; done; sleep 10
-    in_hurd 'soul-screen state && pgrep -f /opt/soul/dock.py > /dev/null && echo "the dock runs"'; ok=$?
+    # the brackets: else the pattern finds the shell that asks
+    for _ in $(seq 60); do in_hurd 'soul-screen state > /dev/null && pgrep -f "/opt/soul/[d]ock.py" > /dev/null' && break; sleep 2; done; sleep 10
+    in_hurd 'soul-screen state && pgrep -f "/opt/soul/[d]ock.py" > /dev/null && echo "the dock runs" && pgrep -f "/opt/soul/[l]ock.py" > /dev/null && echo "it is locked"'; ok=$?
     [ $ok = 0 ] || in_hurd 'tail -20 /var/log/soul-screen.log'
     for e in ${ENGINE:-docker podman}; do "$e" exec "hurd-start-$(basename "$command" .sh)" sh -c "echo 'screendump /out/desktop.png -f png' | socat - unix:/out/desktop.monitor" > /dev/null 2>&1 && break; done; sleep 2
     # the person's own desktop: it runs as the user soul, the server too, the port answers; no sound unless SOUND=1 asked for it
     in_hurd 'for i in $(seq 40); do [ "$(soul-rdp state | grep -c " runs$")" = 2 ] && break; sleep 2; done; soul-rdp state; ps -eo user,args | grep -E "^ *soul .*(compositor.py|wireplumber|freerdp-shadow-cli)" | wc -l | grep -qx "[3-9]"' && echo "the desktop and the server of the user soul run" || ok=1
+    # of the desktop on the screen only its starter and the server of the card are root's
+    in_hurd 'pid=$(cat /run/user/$(id -u soul)/soul/pid); ps -eo pid,user,args | grep -qE "^ *$pid +soul .*/opt/soul/compositor.py"' && echo "the desktop on the screen is the user soul's" || ok=1
+    in_hurd 'ps -eo user,args | grep -E "^ *root +([^ ]*python3 [^ ]*/opt/soul/|dbus-run-session|dbus-daemon .*--session|[^ ]*foot|[^ ]*freerdp-shadow)"' && { echo "this runs as root"; ok=1; } || echo "no program of the desktop runs as root"
     timeout 10 bash -c "exec 3<>/dev/tcp/127.0.0.1/${RDP:-3388}" && echo "the RDP port answers" || { echo "no answer on the RDP port"; ok=1; }
     size=$(stat -c %s "$out/desktop.png" 2>/dev/null || echo 0); echo "the picture of the screen: $out/desktop.png, $size bytes"; [ "$size" -gt 20000 ] || ok=1
 fi

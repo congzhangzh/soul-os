@@ -1,4 +1,4 @@
-diff -ruN a/backend/backend.c b/backend/backend.c
+diff -ruN --no-dereference a/backend/backend.c b/backend/backend.c
 --- a/backend/backend.c
 +++ b/backend/backend.c
 @@ -11,6 +11,9 @@
@@ -38,28 +38,27 @@ diff -ruN a/backend/backend.c b/backend/backend.c
  	// Attempt DRM+libinput
  	session = session_create_and_wait(loop);
  	if (!session) {
-diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
+diff -ruN --no-dereference a/backend/hurd/backend.c b/backend/hurd/backend.c
 --- a/backend/hurd/backend.c
 +++ b/backend/hurd/backend.c
-@@ -0,0 +1,651 @@
-+/* The screen, keyboard and mouse of a PC under the GNU Hurd, without a graphics driver in the kernel.
+@@ -0,0 +1,640 @@
++/* The screen, keyboard and mouse of a PC under the GNU Hurd, for an ordinary user.
 + *
-+ * Screen: the card of QEMU and Bochs (PCI 1234:1111). Its mode is set through two I/O ports and its memory is mapped from
-+ *   /dev/mem, both as root. A finished picture is copied there: no page flip, no vertical blank. Other cards: not yet.
-+ * Keyboard and mouse: /dev/cons/kbd and /dev/cons/mouse of the Hurd's console. While the first one is open the console leaves
-+ *   the screen alone; when we close it, the console draws its text again.
-+ * Mouse in a virtual machine: where QEMU's vmmouse answers, its absolute place is used, so that the pointer is where the
-+ *   person outside has theirs, and the wheel works, which the kernel's PS/2 driver does not pass on. */
-+#include <assert.h>
++ * Screen: /dev/dri/card0, through libdrm. A server behind that file owns the card. One dumb buffer is on the screen: what changed
++ *   is copied there and told with DIRTYFB, and the event of the next vertical blank asks for the next picture. No page flip: the
++ *   server copies pictures to the card in either case, and a flip would be the whole picture each time.
++ * Keyboard and mouse: the starter, which is root, opens the Hurd's console for us and tells the numbers of the open files in
++ *   WLR_HURD_INPUT=KEYBOARD,MOUSE,PLACE (-1: there is none). The first two are /dev/cons/kbd and /dev/cons/mouse. While the keyboard is
++ *   open the console leaves the screen alone; the starter closes it when we are gone, and the text comes back.
++ * Mouse in a virtual machine: PLACE is a pipe with what QEMU's vmmouse says, so that the pointer is where the person outside has
++ *   theirs, and the wheel works, which the kernel's PS/2 driver does not pass on. Reading that port is for root: the starter does. */
 +#include <drm_fourcc.h>
 +#include <errno.h>
 +#include <fcntl.h>
-+#include <glob.h>
 +#include <linux/input-event-codes.h>
 +#include <stdio.h>
 +#include <stdlib.h>
 +#include <string.h>
-+#include <sys/io.h>
 +#include <sys/mman.h>
 +#include <sys/time.h>
 +#include <unistd.h>
@@ -70,6 +69,8 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +#include <wlr/interfaces/wlr_pointer.h>
 +#include <wlr/render/drm_format_set.h>
 +#include <wlr/util/log.h>
++#include <xf86drm.h>
++#include <xf86drmMode.h>
 +#include "backend/hurd.h"
 +#include "types/wlr_output.h"
 +
@@ -85,11 +86,17 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +};
 +enum { KD_LEFT = 1, KD_MIDDLE, KD_RIGHT, KD_MOTION, KD_KEY };
 +
-+#define TEXT_MEMORY (256 * 1024)	/* the console's text and font lie at the start of the card's memory: we begin behind them */
-+#define FRAME_MS 16
-+#define MOUSE_MS 10
++#define DEVICE "/dev/dri/card0"
++#define MODES 16
 +
-+struct vga_regs { uint8_t misc, seq[5], crtc[25], gfx[9], attr[21]; };
++/* what the starter writes into the pipe for each word of QEMU's vmmouse */
++struct place { uint32_t buttons, x, y, wheel; };
++
++struct screen {				/* a dumb buffer */
++	uint32_t handle, fb, stride;
++	uint64_t size;
++	uint8_t *memory;
++};
 +
 +struct hurd_backend {
 +	struct wlr_backend backend;
@@ -98,14 +105,16 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +	bool started;
 +
 +	struct wlr_output output;
-+	struct wlr_output_mode modes[6];
++	struct wlr_output_mode modes[MODES];
++	drmModeModeInfo infos[MODES];
++	size_t mode_count;
 +	struct wlr_drm_format_set formats;
-+	struct wl_event_source *frame_timer;
-+	uint8_t *memory;		/* the card's, all of it */
-+	size_t memory_size, start, stride;
++	int drm_fd;
++	struct wl_event_source *drm_source;
++	uint32_t crtc, connector;
++	struct screen screen;
 +	int width, height;
-+	struct vga_regs text;
-+	bool graphics;
++	bool waiting;			/* for the vertical blank */
 +
 +	struct wlr_keyboard keyboard;
 +	int kbd_fd;
@@ -115,8 +124,8 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +	bool down[256];
 +
 +	struct wlr_pointer pointer;
-+	int mouse_fd;
-+	struct wl_event_source *mouse_source, *vmmouse_timer;
++	int mouse_fd, place_fd;
++	struct wl_event_source *mouse_source, *place_source;
 +	uint32_t buttons;
 +};
 +
@@ -128,118 +137,92 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +
 +/* ---- the card ---- */
 +
-+enum { DISPI_ID, DISPI_XRES, DISPI_YRES, DISPI_BPP, DISPI_ENABLE, DISPI_BANK, DISPI_VIRT_WIDTH, DISPI_VIRT_HEIGHT,
-+	DISPI_X, DISPI_Y, DISPI_MEMORY_64K };
-+#define DISPI_ON (0x01 | 0x40 | 0x80)	/* on, linear memory, do not wipe it */
-+
-+static void dispi_write(uint16_t index, uint16_t value) { outw(index, 0x1ce); outw(value, 0x1cf); }
-+static uint16_t dispi_read(uint16_t index) { outw(index, 0x1ce); return inw(0x1cf); }
-+
-+static void vga_save(struct vga_regs *r) {
-+	r->misc = inb(0x3cc);
-+	for (int i = 0; i < 5; i++) { outb(i, 0x3c4); r->seq[i] = inb(0x3c5); }
-+	for (int i = 0; i < 25; i++) { outb(i, 0x3d4); r->crtc[i] = inb(0x3d5); }
-+	for (int i = 0; i < 9; i++) { outb(i, 0x3ce); r->gfx[i] = inb(0x3cf); }
-+	for (int i = 0; i < 21; i++) { inb(0x3da); outb(i, 0x3c0); r->attr[i] = inb(0x3c1); }
-+	inb(0x3da); outb(0x20, 0x3c0);
++static void screen_free(struct hurd_backend *b, struct screen *s) {
++	if (s->memory) {
++		munmap(s->memory, s->size);
++	}
++	if (s->fb) {
++		drmModeRmFB(b->drm_fd, s->fb);
++	}
++	if (s->handle) {
++		drmModeDestroyDumbBuffer(b->drm_fd, s->handle);
++	}
++	*s = (struct screen){0};
 +}
 +
-+static void vga_restore(const struct vga_regs *r) {
-+	outb(r->misc, 0x3c2);
-+	for (int i = 0; i < 5; i++) { outb(i, 0x3c4); outb(r->seq[i], 0x3c5); }
-+	outb(0x11, 0x3d4); outb(inb(0x3d5) & 0x7f, 0x3d5);	/* registers 0 to 7 are locked by this bit */
-+	for (int i = 0; i < 25; i++) { outb(i, 0x3d4); outb(i == 0x11 ? r->crtc[i] & 0x7f : r->crtc[i], 0x3d5); }
-+	outb(0x11, 0x3d4); outb(r->crtc[0x11], 0x3d5);
-+	for (int i = 0; i < 9; i++) { outb(i, 0x3ce); outb(r->gfx[i], 0x3cf); }
-+	for (int i = 0; i < 21; i++) { inb(0x3da); outb(i, 0x3c0); outb(r->attr[i], 0x3c0); }
-+	inb(0x3da); outb(0x20, 0x3c0);
++static bool screen_make(struct hurd_backend *b, struct screen *s, int width, int height) {
++	uint64_t offset;
++	*s = (struct screen){0};
++	if (drmModeCreateDumbBuffer(b->drm_fd, width, height, 32, 0, &s->handle, &s->stride, &s->size) ||
++			drmModeAddFB(b->drm_fd, width, height, 24, 32, s->stride, s->handle, &s->fb) ||
++			drmModeMapDumbBuffer(b->drm_fd, s->handle, &offset)) {
++		return false;
++	}
++	void *p = mmap(NULL, s->size, PROT_READ | PROT_WRITE, MAP_SHARED, b->drm_fd, offset);
++	if (p == MAP_FAILED) {
++		return false;
++	}
++	s->memory = p;
++	return true;
 +}
 +
 +static bool card_open(struct hurd_backend *b) {
-+	uint32_t address = 0;
-+	glob_t g;
-+	if (glob("/servers/bus/pci/*/*/*/*/config", 0, NULL, &g) == 0) {
-+		for (size_t i = 0; i < g.gl_pathc && !address; i++) {
-+			uint32_t c[5] = {0};
-+			int fd = open(g.gl_pathv[i], O_RDONLY | O_CLOEXEC);
-+			if (fd < 0) {
-+				continue;
-+			}
-+			if (pread(fd, c, sizeof(c), 0) == sizeof(c) && c[0] == 0x11111234) {
-+				address = c[4] & ~15u;
-+			}
-+			close(fd);
++	b->drm_fd = open(DEVICE, O_RDWR | O_CLOEXEC);
++	if (b->drm_fd < 0) {
++		wlr_log_errno(WLR_ERROR, "cannot open " DEVICE "; the server hurd-drm must stand behind it, and the file must be yours");
++		return false;
++	}
++	if (drmSetMaster(b->drm_fd) != 0) {
++		wlr_log_errno(WLR_ERROR, DEVICE ": another program has the screen, or this is not a graphics card");
++		return false;
++	}
++	drmModeRes *r = drmModeGetResources(b->drm_fd);
++	drmModeConnector *k = r && r->count_crtcs && r->count_connectors ? drmModeGetConnector(b->drm_fd, r->connectors[0]) : NULL;
++	if (k) {
++		b->crtc = r->crtcs[0];
++		b->connector = k->connector_id;
++		for (int i = 0; i < k->count_modes && b->mode_count < MODES; i++) {
++			b->infos[b->mode_count++] = k->modes[i];
 +		}
-+		globfree(&g);
++		drmModeFreeConnector(k);
 +	}
-+	if (!address) {
-+		wlr_log(WLR_ERROR, "no graphics card of QEMU or Bochs (PCI 1234:1111), and no other is known here yet");
-+		return false;
++	if (r) {
++		drmModeFreeResources(r);
 +	}
-+	if (ioperm(0x1ce, 3, 1) < 0 || ioperm(0x3c0, 0x20, 1) < 0) {
-+		wlr_log_errno(WLR_ERROR, "no right to use the card's ports: run as root");
-+		return false;
++	if (!b->mode_count) {
++		wlr_log(WLR_ERROR, DEVICE " has no screen");
 +	}
-+	uint16_t id = dispi_read(DISPI_ID);
-+	if ((id & 0xfff0) != 0xb0c0) {
-+		wlr_log(WLR_ERROR, "the card does not answer: 0x%x", id);
-+		return false;
-+	}
-+	b->memory_size = (size_t)dispi_read(DISPI_MEMORY_64K) * 65536;
-+	int fd = open("/dev/mem", O_RDWR | O_CLOEXEC);
-+	void *p = fd < 0 ? MAP_FAILED : mmap(NULL, b->memory_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, address);
-+	if (p == MAP_FAILED) {
-+		wlr_log_errno(WLR_ERROR, "cannot map the card's memory");
-+	} else {
-+		b->memory = p;
-+		wlr_log(WLR_INFO, "card with %zu MiB at 0x%x", b->memory_size >> 20, address);
-+	}
-+	if (fd >= 0) {
-+		close(fd);
-+	}
-+	return p != MAP_FAILED;
++	return b->mode_count != 0;
 +}
 +
-+static bool mode_fits(struct hurd_backend *b, int width, int height) {
-+	size_t stride = (size_t)width * 4;
-+	return width >= 320 && height >= 200 && width <= 2560 && height <= 1600 && width % 8 == 0 &&
-+		(size_t)height * stride + TEXT_MEMORY + stride <= b->memory_size;
++static drmModeModeInfo *mode_find(struct hurd_backend *b, int width, int height) {
++	for (size_t i = 0; i < b->mode_count; i++) {
++		if (b->infos[i].hdisplay == width && b->infos[i].vdisplay == height) {
++			return &b->infos[i];
++		}
++	}
++	return NULL;
 +}
 +
-+static void mode_set(struct hurd_backend *b, int width, int height) {
-+	if (b->graphics && b->width == width && b->height == height) {
-+		return;
++/* Put the new screen up with its first picture: nobody sees an empty one */
++static bool screen_show(struct hurd_backend *b, struct screen *s, int width, int height) {
++	if (drmModeSetCrtc(b->drm_fd, b->crtc, s->fb, 0, 0, &b->connector, 1, mode_find(b, width, height)) != 0) {
++		wlr_log_errno(WLR_ERROR, "cannot set the screen to %dx%d", width, height);
++		screen_free(b, s);
++		return false;
 +	}
-+	if (!b->graphics) {
-+		vga_save(&b->text);
-+	}
++	screen_free(b, &b->screen);
++	b->screen = *s;
 +	b->width = width;
 +	b->height = height;
-+	b->stride = (size_t)width * 4;
-+	size_t line = (TEXT_MEMORY + b->stride - 1) / b->stride;
-+	b->start = line * b->stride;
-+	memset(b->memory + b->start, 0, (size_t)height * b->stride);
-+	dispi_write(DISPI_ENABLE, 0);
-+	dispi_write(DISPI_XRES, width);
-+	dispi_write(DISPI_YRES, height);
-+	dispi_write(DISPI_BPP, 32);
-+	dispi_write(DISPI_ENABLE, DISPI_ON);
-+	dispi_write(DISPI_VIRT_WIDTH, width);
-+	dispi_write(DISPI_X, 0);
-+	dispi_write(DISPI_Y, line);
-+	inb(0x3da); outb(0x20, 0x3c0);
-+	b->graphics = true;
 +	wlr_log(WLR_INFO, "screen %dx%d", width, height);
++	return true;
 +}
 +
 +static void card_close(struct hurd_backend *b) {
-+	if (b->graphics) {
-+		dispi_write(DISPI_ENABLE, 0);
-+		vga_restore(&b->text);
-+		b->graphics = false;
-+	}
-+	if (b->memory) {
-+		munmap(b->memory, b->memory_size);
++	screen_free(b, &b->screen);
++	if (b->drm_fd >= 0) {
++		close(b->drm_fd);
 +	}
 +}
 +
@@ -266,14 +249,15 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +	if (state->committed & WLR_OUTPUT_STATE_MODE) {
 +		int width, height;
 +		wanted_mode(state, &width, &height);
-+		if (!mode_fits(b, width, height)) {
++		if (!mode_find(b, width, height)) {
 +			return false;
 +		}
 +	}
 +	return true;
 +}
 +
-+static bool show(struct hurd_backend *b, const struct wlr_output_state *state) {
++/* Copy the picture, or only what changed in it, and tell what was copied */
++static bool copy(const struct wlr_output_state *state, struct screen *s, int width, int height, bool whole, drmModeClip *clips, int *count) {
 +	void *data;
 +	uint32_t format;
 +	size_t stride;
@@ -283,19 +267,28 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +	bool ok = format == DRM_FORMAT_XRGB8888 || format == DRM_FORMAT_ARGB8888;
 +	if (ok) {
 +		pixman_region32_t part;
-+		pixman_region32_init_rect(&part, 0, 0, b->width, b->height);
++		pixman_region32_init_rect(&part, 0, 0, width, height);
 +		pixman_region32_intersect_rect(&part, &part, 0, 0, state->buffer->width, state->buffer->height);
-+		if (state->committed & WLR_OUTPUT_STATE_DAMAGE) {
++		if (!whole && state->committed & WLR_OUTPUT_STATE_DAMAGE) {
 +			pixman_region32_intersect(&part, &part, &state->damage);
 +		}
 +		int n;
 +		pixman_box32_t *r = pixman_region32_rectangles(&part, &n);
 +		for (int i = 0; i < n; i++) {
 +			for (int y = r[i].y1; y < r[i].y2; y++) {
-+				memcpy(b->memory + b->start + (size_t)y * b->stride + (size_t)r[i].x1 * 4,
++				memcpy(s->memory + (size_t)y * s->stride + (size_t)r[i].x1 * 4,
 +					(uint8_t *)data + (size_t)y * stride + (size_t)r[i].x1 * 4, (size_t)(r[i].x2 - r[i].x1) * 4);
 +			}
++			if (i < *count) {
++				clips[i] = (drmModeClip){ r[i].x1, r[i].y1, r[i].x2, r[i].y2 };
++			}
 +		}
++		if (n > *count) {		/* many small ones: the box around them */
++			pixman_box32_t *all = pixman_region32_extents(&part);
++			clips[0] = (drmModeClip){ all->x1, all->y1, all->x2, all->y2 };
++			n = 1;
++		}
++		*count = n;
 +		pixman_region32_fini(&part);
 +	}
 +	wlr_buffer_end_data_ptr_access(state->buffer);
@@ -308,23 +301,45 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +		return false;
 +	}
 +	bool on = output_pending_enabled(output, state);
++	drmModeClip clips[32];
++	int count = sizeof(clips) / sizeof(clips[0]), width = b->width, height = b->height;
 +	if (state->committed & WLR_OUTPUT_STATE_MODE) {
-+		int width, height;
 +		wanted_mode(state, &width, &height);
-+		mode_set(b, width, height);
-+	} else if (on && !b->graphics) {
-+		mode_set(b, output->width, output->height);
++	} else if (on && !b->screen.fb) {
++		width = output->width;
++		height = output->height;
 +	}
-+	if (!on && b->graphics) {
-+		memset(b->memory + b->start, 0, (size_t)b->height * b->stride);
-+	}
-+	if (on && state->committed & WLR_OUTPUT_STATE_BUFFER && !show(b, state)) {
-+		return false;
++	if (on && (!b->screen.fb || width != b->width || height != b->height)) {
++		struct screen s;
++		if (!screen_make(b, &s, width, height) ||
++				(state->committed & WLR_OUTPUT_STATE_BUFFER && !copy(state, &s, width, height, true, clips, &count))) {
++			wlr_log_errno(WLR_ERROR, "no memory for a screen of %dx%d", width, height);
++			screen_free(b, &s);
++			return false;
++		}
++		if (!screen_show(b, &s, width, height)) {
++			return false;
++		}
++	} else if (on && state->committed & WLR_OUTPUT_STATE_BUFFER) {
++		if (!copy(state, &b->screen, width, height, false, clips, &count) ||
++				(count && drmModeDirtyFB(b->drm_fd, b->screen.fb, clips, count) != 0)) {
++			return false;
++		}
++	} else if (!on && b->screen.fb) {		/* dark, but ours: without a picture the text would come back */
++		memset(b->screen.memory, 0, b->screen.size);
++		drmModeDirtyFB(b->drm_fd, b->screen.fb, NULL, 0);
 +	}
 +	if (on) {
 +		struct wlr_output_event_present present = { .commit_seq = output->commit_seq + 1, .presented = true };
 +		output_defer_present(output, present);
-+		wl_event_source_timer_update(b->frame_timer, FRAME_MS);
++		if (!b->waiting) {
++			b->waiting = drmCrtcQueueSequence(b->drm_fd, b->crtc, DRM_CRTC_SEQUENCE_RELATIVE, 1, NULL,
++				(uintptr_t)b) == 0;
++			if (!b->waiting) {
++				wlr_log_errno(WLR_ERROR, "no event for the next picture");
++				return false;
++			}
++		}
 +	}
 +	return true;
 +}
@@ -337,7 +352,7 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +static void output_destroy(struct wlr_output *output) {
 +	struct hurd_backend *b = wl_container_of(output, b, output);
 +	wlr_output_finish(output);
-+	wl_event_source_remove(b->frame_timer);
++	wl_event_source_remove(b->drm_source);
 +	card_close(b);
 +}
 +
@@ -348,14 +363,27 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +	.get_primary_formats = output_formats,
 +};
 +
-+static int frame(void *data) {
++static void blank(int fd, uint64_t sequence, uint64_t ns, uint64_t data) {
++	struct hurd_backend *b = (struct hurd_backend *)(uintptr_t)data;
++	b->waiting = false;
++}
++
++static int drm_ready(int fd, uint32_t mask, void *data) {
 +	struct hurd_backend *b = data;
-+	wlr_output_send_frame(&b->output);
++	drmEventContext on = { .version = 4, .sequence_handler = blank };
++	if (mask & (WL_EVENT_HANGUP | WL_EVENT_ERROR) || drmHandleEvent(fd, &on) != 0) {
++		wlr_log(WLR_ERROR, "the server behind " DEVICE " is gone");
++		wl_event_source_fd_update(b->drm_source, 0);
++		wlr_backend_destroy(&b->backend);
++		return 0;
++	}
++	if (!b->waiting) {
++		wlr_output_send_frame(&b->output);
++	}
 +	return 0;
 +}
 +
 +static bool output_open(struct hurd_backend *b) {
-+	static const int sizes[][2] = { {1280, 800}, {1920, 1080}, {1680, 1048}, {1440, 896}, {1280, 720}, {1024, 768} };
 +	if (!card_open(b) || !wlr_drm_format_set_add(&b->formats, DRM_FORMAT_XRGB8888, DRM_FORMAT_MOD_LINEAR)) {
 +		return false;
 +	}
@@ -364,28 +392,20 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +	wlr_output_set_description(&b->output, "the machine's own screen");
 +	int width = 0, height = 0;
 +	const char *wish = getenv("WLR_HURD_MODE");		/* 1920x1080 */
-+	if (wish && (sscanf(wish, "%dx%d", &width, &height) != 2 || !mode_fits(b, width, height))) {
-+		wlr_log(WLR_ERROR, "WLR_HURD_MODE=%s does not fit this card", wish);
++	if (wish && (sscanf(wish, "%dx%d", &width, &height) != 2 || !mode_find(b, width, height))) {
++		wlr_log(WLR_ERROR, "WLR_HURD_MODE=%s is not in this card's list", wish);
 +		width = 0;
 +	}
-+	size_t n = sizeof(sizes) / sizeof(sizes[0]);
-+	static_assert(sizeof(b->modes) / sizeof(b->modes[0]) == sizeof(sizes) / sizeof(sizes[0]), "a place for each size");
-+	for (size_t i = 0; i < n; i++) {
++	for (size_t i = 0; i < b->mode_count; i++) {
 +		struct wlr_output_mode *m = &b->modes[i];
-+		m->width = sizes[i][0];
-+		m->height = sizes[i][1];
-+		if (i == 0 && width) {
-+			m->width = width;
-+			m->height = height;
-+		}
-+		m->refresh = 60000;
-+		m->preferred = i == 0;
-+		if (mode_fits(b, m->width, m->height)) {
-+			wl_list_insert(b->output.modes.prev, &m->link);
-+		}
++		m->width = b->infos[i].hdisplay;
++		m->height = b->infos[i].vdisplay;
++		m->refresh = b->infos[i].vrefresh * 1000;
++		m->preferred = width ? m->width == width && m->height == height : b->infos[i].type & DRM_MODE_TYPE_PREFERRED;
++		wl_list_insert(b->output.modes.prev, &m->link);
 +	}
-+	b->frame_timer = wl_event_loop_add_timer(b->loop, frame, b);
-+	return b->frame_timer != NULL;
++	b->drm_source = wl_event_loop_add_fd(b->loop, b->drm_fd, WL_EVENT_READABLE, drm_ready, b);
++	return b->drm_source != NULL;
 +}
 +
 +/* ---- the keyboard ---- */
@@ -487,79 +507,36 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +	wlr_pointer_notify_button(&b->pointer, &e);
 +}
 +
-+/* QEMU and VMware answer on this port with the registers themselves */
-+static void vmport(uint32_t command, uint32_t *a, uint32_t *b, uint32_t *c, uint32_t *d) {
-+	*a = 0x564d5868;
-+	*c = command;
-+	*d = 0x5658;
-+	__asm__ volatile("inl %%dx, %%eax" : "+a"(*a), "+b"(*b), "+c"(*c), "+d"(*d));
-+}
-+
-+static uint32_t vmmouse_words(void) {
-+	uint32_t a, b = 0, c, d;
-+	vmport(40, &a, &b, &c, &d);
-+	return a;
-+}
-+
-+static void vmmouse_say(uint32_t what) {
-+	uint32_t a, b = what, c, d;
-+	vmport(41, &a, &b, &c, &d);
-+}
-+
-+static bool vmmouse_open(void) {
-+	uint32_t a, b = 0, c, d;
-+	if (ioperm(0x5658, 4, 1) < 0) {
-+		return false;
-+	}
-+	vmport(10, &a, &b, &c, &d);
-+	if (b != 0x564d5868) {
-+		return false;
-+	}
-+	vmmouse_say(0x45414552);		/* start, and it tells who it is */
-+	if ((vmmouse_words() & 0xffff) == 0) {
-+		return false;
-+	}
-+	b = 1;
-+	vmport(39, &a, &b, &c, &d);
-+	if (a != 0x3442554a) {
-+		return false;
-+	}
-+	vmmouse_say(0x53424152);		/* places, not ways */
-+	return true;
-+}
-+
-+static int vmmouse_ready(void *data) {
++static int place_ready(int fd, uint32_t mask, void *data) {
 +	struct hurd_backend *s = data;
++	struct place p[32];
++	ssize_t got;
 +	bool any = false;
-+	for (uint32_t words; (words = vmmouse_words()) != 0;) {
-+		if (words >> 16 == 0xffff) {	/* it lost its place: start again */
-+			vmmouse_open();
-+			break;
-+		}
-+		if ((words & 0xffff) < 4) {
-+			break;
-+		}
-+		uint32_t a, x = 4, y, z;
-+		vmport(39, &a, &x, &y, &z);
-+		struct wlr_pointer_motion_absolute_event m = { .pointer = &s->pointer, .time_msec = now_ms(),
-+			.x = (x & 0xffff) / 65535.0, .y = (y & 0xffff) / 65535.0 };
-+		wl_signal_emit_mutable(&s->pointer.events.motion_absolute, &m);
-+		button(s, BTN_LEFT, a & 0x20);
-+		button(s, BTN_RIGHT, a & 0x10);
-+		button(s, BTN_MIDDLE, a & 0x08);
-+		if ((int8_t)z) {
-+			int steps = (int8_t)z;
-+			struct wlr_pointer_axis_event w = { .pointer = &s->pointer, .time_msec = now_ms(),
-+				.source = WL_POINTER_AXIS_SOURCE_WHEEL, .orientation = WL_POINTER_AXIS_VERTICAL_SCROLL,
-+				.delta = 15 * steps, .delta_discrete = WLR_POINTER_AXIS_DISCRETE_STEP * steps };
-+			wl_signal_emit_mutable(&s->pointer.events.axis, &w);
++	while ((got = read(fd, p, sizeof(p))) >= (ssize_t)sizeof(p[0])) {
++		for (size_t i = 0; i < (size_t)got / sizeof(p[0]); i++) {
++			struct wlr_pointer_motion_absolute_event m = { .pointer = &s->pointer, .time_msec = now_ms(),
++				.x = (p[i].x & 0xffff) / 65535.0, .y = (p[i].y & 0xffff) / 65535.0 };
++			wl_signal_emit_mutable(&s->pointer.events.motion_absolute, &m);
++			button(s, BTN_LEFT, p[i].buttons & 0x20);
++			button(s, BTN_RIGHT, p[i].buttons & 0x10);
++			button(s, BTN_MIDDLE, p[i].buttons & 0x08);
++			if ((int8_t)p[i].wheel) {
++				int steps = (int8_t)p[i].wheel;
++				struct wlr_pointer_axis_event w = { .pointer = &s->pointer, .time_msec = now_ms(),
++					.source = WL_POINTER_AXIS_SOURCE_WHEEL, .orientation = WL_POINTER_AXIS_VERTICAL_SCROLL,
++					.delta = 15 * steps, .delta_discrete = WLR_POINTER_AXIS_DISCRETE_STEP * steps };
++				wl_signal_emit_mutable(&s->pointer.events.axis, &w);
++			}
 +		}
 +		any = true;
 +	}
 +	if (any) {
 +		wl_signal_emit_mutable(&s->pointer.events.frame, &s->pointer);
 +	}
-+	wl_event_source_timer_update(s->vmmouse_timer, MOUSE_MS);
++	if (got == 0) {			/* the starter is gone: the console's mouse must do */
++		wl_event_source_remove(s->place_source);
++		s->place_source = NULL;
++	}
 +	return 0;
 +}
 +
@@ -576,7 +553,7 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +			i = 0;
 +			n = (size_t)got / sizeof(events[0]);
 +		}
-+		if (b->vmmouse_timer) {		/* its own port tells the same, and more */
++		if (b->place_source) {		/* it tells the same, and more */
 +			continue;
 +		}
 +		struct kd_event e = events[i];
@@ -615,9 +592,8 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +	struct hurd_backend *b = wl_container_of(backend, b, backend);
 +	wlr_backend_finish(backend);
 +	wl_list_remove(&b->loop_destroy.link);
-+	if (b->vmmouse_timer) {
-+		vmmouse_say(0xf5);		/* stop */
-+		wl_event_source_remove(b->vmmouse_timer);
++	if (b->place_source) {
++		wl_event_source_remove(b->place_source);
 +	}
 +	if (b->mouse_source) {
 +		wl_event_source_remove(b->mouse_source);
@@ -626,17 +602,20 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +	if (b->mouse_fd >= 0) {
 +		close(b->mouse_fd);
 +	}
++	if (b->place_fd >= 0) {
++		close(b->place_fd);
++	}
 +	if (b->kbd_source) {
 +		wl_event_source_remove(b->kbd_source);
 +		wlr_keyboard_finish(&b->keyboard);
 +	}
-+	if (b->frame_timer) {
++	if (b->drm_source) {
 +		wlr_output_destroy(&b->output);
 +	} else {
 +		card_close(b);
 +	}
 +	wlr_drm_format_set_finish(&b->formats);
-+	if (b->kbd_fd >= 0) {			/* last: now the console may draw again */
++	if (b->kbd_fd >= 0) {
 +		close(b->kbd_fd);
 +	}
 +	free(b);
@@ -652,6 +631,12 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +	backend_destroy(&b->backend);
 +}
 +
++/* An open file from the starter: for us alone, and never waiting */
++static bool input_take(int fd) {
++	int flags = fd < 0 ? -1 : fcntl(fd, F_GETFL);
++	return flags >= 0 && fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0;
++}
++
 +struct wlr_backend *wlr_hurd_backend_create(struct wl_event_loop *loop) {
 +	struct hurd_backend *b = calloc(1, sizeof(*b));
 +	if (!b) {
@@ -662,29 +647,33 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +	b->loop = loop;
 +	b->loop_destroy.notify = handle_loop_destroy;
 +	wl_event_loop_add_destroy_listener(loop, &b->loop_destroy);
-+	b->mouse_fd = -1;
++	b->kbd_fd = b->mouse_fd = b->place_fd = b->drm_fd = -1;
 +
-+	b->kbd_fd = open("/dev/cons/kbd", O_RDONLY | O_NONBLOCK | O_CLOEXEC);	/* first: the console leaves the screen */
-+	if (b->kbd_fd < 0) {
-+		wlr_log_errno(WLR_ERROR, "no /dev/cons/kbd: the Hurd's console must run with --repeat=kbd");
++	const char *input = getenv("WLR_HURD_INPUT");
++	if (!input || sscanf(input, "%d,%d,%d", &b->kbd_fd, &b->mouse_fd, &b->place_fd) != 3 || !input_take(b->kbd_fd)) {
++		wlr_log(WLR_ERROR, "no keyboard: WLR_HURD_INPUT must name the files that the starter opened");
++		b->kbd_fd = b->mouse_fd = b->place_fd = -1;
 +		goto failed;
++	}
++	unsetenv("WLR_HURD_INPUT");			/* not for the programs that are started here */
++	if (!input_take(b->place_fd)) {
++		b->place_fd = -1;
++	}
++	if (!input_take(b->mouse_fd)) {
++		wlr_log(WLR_ERROR, "going on without the console's mouse");
++		b->mouse_fd = -1;
 +	}
 +	if (!output_open(b)) {
 +		goto failed;
 +	}
 +	wlr_keyboard_init(&b->keyboard, &keyboard_impl, "keyboard");
 +	b->kbd_source = wl_event_loop_add_fd(loop, b->kbd_fd, WL_EVENT_READABLE, kbd_ready, b);
-+
-+	b->mouse_fd = open("/dev/cons/mouse", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-+	if (b->mouse_fd < 0) {
-+		wlr_log_errno(WLR_ERROR, "no /dev/cons/mouse: going on without a mouse");
-+	} else {
++	if (b->mouse_fd >= 0) {
 +		wlr_pointer_init(&b->pointer, &pointer_impl, "mouse");
 +		b->mouse_source = wl_event_loop_add_fd(loop, b->mouse_fd, WL_EVENT_READABLE, mouse_ready, b);
-+		if (!getenv("WLR_HURD_NO_VMMOUSE") && vmmouse_open()) {
++		if (b->place_fd >= 0) {
 +			wlr_log(WLR_INFO, "the virtual machine tells the mouse's place");
-+			b->vmmouse_timer = wl_event_loop_add_timer(loop, vmmouse_ready, b);
-+			wl_event_source_timer_update(b->vmmouse_timer, MOUSE_MS);
++			b->place_source = wl_event_loop_add_fd(loop, b->place_fd, WL_EVENT_READABLE, place_ready, b);
 +		}
 +	}
 +	return &b->backend;
@@ -693,7 +682,7 @@ diff -ruN a/backend/hurd/backend.c b/backend/hurd/backend.c
 +	backend_destroy(&b->backend);
 +	return NULL;
 +}
-diff -ruN a/backend/meson.build b/backend/meson.build
+diff -ruN --no-dereference a/backend/meson.build b/backend/meson.build
 --- a/backend/meson.build
 +++ b/backend/meson.build
 @@ -27,3 +27,7 @@
@@ -704,7 +693,7 @@ diff -ruN a/backend/meson.build b/backend/meson.build
 +if target_machine.system() == 'gnu'
 +	wlr_files += files('hurd/backend.c')
 +endif
-diff -ruN a/include/backend/hurd.h b/include/backend/hurd.h
+diff -ruN --no-dereference a/include/backend/hurd.h b/include/backend/hurd.h
 --- a/include/backend/hurd.h
 +++ b/include/backend/hurd.h
 @@ -0,0 +1,8 @@
@@ -716,7 +705,7 @@ diff -ruN a/include/backend/hurd.h b/include/backend/hurd.h
 +struct wlr_backend *wlr_hurd_backend_create(struct wl_event_loop *loop);
 +
 +#endif
-diff -ruN a/meson.build b/meson.build
+diff -ruN --no-dereference a/meson.build b/meson.build
 --- a/meson.build
 +++ b/meson.build
 @@ -106,7 +106,7 @@
@@ -728,7 +717,7 @@ diff -ruN a/meson.build b/meson.build
  	fallback: 'libxkbcommon',
  	default_options: [
  		'enable-tools=false',
-diff -ruN a/tinywl/tinywl.c b/tinywl/tinywl.c
+diff -ruN --no-dereference a/tinywl/tinywl.c b/tinywl/tinywl.c
 --- a/tinywl/tinywl.c
 +++ b/tinywl/tinywl.c
 @@ -18,9 +18,11 @@
@@ -753,7 +742,7 @@ diff -ruN a/tinywl/tinywl.c b/tinywl/tinywl.c
  
  	/* Configure a listener to be notified when new outputs are available on the
  	 * backend. */
-diff -ruN a/types/wlr_keyboard.c b/types/wlr_keyboard.c
+diff -ruN --no-dereference a/types/wlr_keyboard.c b/types/wlr_keyboard.c
 --- a/types/wlr_keyboard.c
 +++ b/types/wlr_keyboard.c
 @@ -1,5 +1,10 @@
