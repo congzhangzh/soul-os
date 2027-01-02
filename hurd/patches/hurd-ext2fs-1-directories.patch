@@ -1,0 +1,205 @@
+From 48bfa8a1bd39ee31af9d56d3beaaae7786ae71ee Mon Sep 17 00:00:00 2001
+From: Cong Zhang <13283869+congzhangzh@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 20:44:34 -0500
+Subject: [PATCH] ext2fs: Do not write a directory to the disk at each change
+
+Without a journal, each change of a directory started a write of its page,
+and the next change of the same page had to wait until the disk had it.
+Creating or deleting a file took 0.2 ms, in a directory that is all in
+memory.
+
+Leave the page to the periodic sync, as for the inodes and the bitmaps.
+To leave the disk in a state that e2fsck can repair, write the changed
+directories before any inode is written on purpose: in the periodic sync,
+in diskfs_set_hypermetadata, and when somebody waits for an inode (fsync).
+Otherwise a file that was saved by fsync and rename could be lost: the
+directory on the disk would still have the inode that the rename deleted.
+
+With --sync, and with a journal, nothing changes.
+
+On a virtual machine, creating and deleting a file went from 421 to 17 us,
+rename from 212 to 8, mkdir from 493 to 17, rmdir from 727 to 24.
+---
+ ext2fs/ext2fs.h |  6 ++++
+ ext2fs/hyper.c  |  1 +
+ ext2fs/inode.c  |  3 ++
+ ext2fs/pager.c  | 85 ++++++++++++++++++++++++++++++++++++++++++++++++-
+ 4 files changed, 94 insertions(+), 1 deletion(-)
+
+diff --git a/ext2fs/ext2fs.h b/ext2fs/ext2fs.h
+index 0df45ce..54631de 100644
+--- a/ext2fs/ext2fs.h
++++ b/ext2fs/ext2fs.h
+@@ -179,6 +179,10 @@ struct disknode
+      partially allocated.  */
+   int last_page_partially_writable;
+ 
++  /* True if this is a directory with changes that are not on their way to
++     the disk.  Protected by node_to_page_lock; see sync_pending_dirs.  */
++  int dir_pending;
++
+   /* True if this inode is on the ext3 orphan list (nlink=0 but still
+      open).  The i_dtime field is used as the next pointer on disk.  */
+   int on_orphan_list;
+@@ -568,6 +572,8 @@ extern void sync_global_ptr (void *bptr, int wait);
+ extern void flush_global_ptr (void *ptr, int wait);
+ extern void record_indir_poke (struct node *node, void *ptr);
+ extern void sync_global (int wait);
++extern void sync_pending_dirs (void);
++extern void forget_pending_dir (struct node *node);
+ extern void alloc_sync (struct node *np);
+ 
+ #if defined(__USE_EXTERN_INLINES) || defined(EXT2FS_DEFINE_EI)
+diff --git a/ext2fs/hyper.c b/ext2fs/hyper.c
+index a245633..7893274 100644
+--- a/ext2fs/hyper.c
++++ b/ext2fs/hyper.c
+@@ -238,6 +238,7 @@ diskfs_set_hypermetadata (int wait, int clean)
+ 
+   if (!ext2_journal)
+     {
++      sync_pending_dirs ();
+       sync_global (wait);
+       if (wait)
+ 	{
+diff --git a/ext2fs/inode.c b/ext2fs/inode.c
+index a1384b9..24aae09 100644
+--- a/ext2fs/inode.c
++++ b/ext2fs/inode.c
+@@ -88,6 +88,7 @@ diskfs_node_norefs (struct node *np)
+   if (diskfs_node_disknode (np)->dirents)
+     free (diskfs_node_disknode (np)->dirents);
+   assert_backtrace (!diskfs_node_disknode (np)->pager);
++  forget_pending_dir (np);
+ 
+   /* Move any pending writes of indirect blocks.  */
+   pokel_inherit (&global_pokel, &diskfs_node_disknode (np)->indir_pokel);
+@@ -297,6 +298,7 @@ diskfs_user_read_node (struct node *np, struct lookup_context *ctx)
+ 
+   /* Set to a conservative value.  */
+   dn->last_page_partially_writable = 0;
++  dn->dir_pending = 0;
+ 
+   if (S_ISCHR (st->st_mode) || S_ISBLK (st->st_mode))
+     st->st_rdev = le32toh (di->i_block[0]);
+@@ -619,6 +621,7 @@ diskfs_write_disknode (struct node *np, int wait)
+ 
+   if (wait)
+     {
++      sync_pending_dirs ();
+       sync_global_ptr (di, 1);
+       err = store_sync (store);
+       /* Ignore EOPNOTSUPP (drivers), but warn on real I/O errors */
+diff --git a/ext2fs/pager.c b/ext2fs/pager.c
+index 71de4eb..4f6a04a 100644
+--- a/ext2fs/pager.c
++++ b/ext2fs/pager.c
+@@ -903,6 +903,85 @@ diskfs_grow (struct node *node, off_t size, struct protid *cred)
+     return 0;
+ }
+ 
++/* Without a journal, a changed directory is not written at once: each change
++   of a page would have to wait until the disk has the one before.  It goes
++   to the disk with the periodic sync, or earlier: always before inodes are
++   written, by sync_pending_dirs.  Otherwise the disk could have an entry
++   for an inode that is deleted there already, say of a file that was just
++   replaced by a rename.
++
++   The number of directories whose disknode has DIR_PENDING set, or which
++   are being written by sync_pending_dirs.  Changed atomically.  */
++static int pending_dirs;
++static pthread_mutex_t pending_dirs_lock = PTHREAD_MUTEX_INITIALIZER;
++
++/* Note that NODE, a directory, has changed.  */
++static void
++add_pending_dir (struct node *node)
++{
++  struct disknode *dn = diskfs_node_disknode (node);
++
++  pthread_spin_lock (&node_to_page_lock);
++  /* Without a pager, nobody has changed anything in memory.  */
++  if (dn->pager && !dn->dir_pending)
++    {
++      dn->dir_pending = 1;
++      __atomic_add_fetch (&pending_dirs, 1, __ATOMIC_SEQ_CST);
++    }
++  pthread_spin_unlock (&node_to_page_lock);
++}
++
++/* NODE is about to be freed.  */
++void
++forget_pending_dir (struct node *node)
++{
++  if (diskfs_node_disknode (node)->dir_pending)
++    __atomic_sub_fetch (&pending_dirs, 1, __ATOMIC_SEQ_CST);
++}
++
++/* Write all directories that have changed, and wait for it.  To be called
++   before inodes are written, without the alloc_lock of a directory.  */
++void
++sync_pending_dirs (void)
++{
++  int done = 0;
++
++  error_t sync_one (void *v_p)
++    {
++      struct pager *p = v_p;
++      struct user_pager_info *upi = pager_get_upi (p);
++      struct disknode *dn = diskfs_node_disknode (upi->node);
++      int pending;
++
++      pthread_spin_lock (&node_to_page_lock);
++      pending = dn->dir_pending;
++      dn->dir_pending = 0;
++      pthread_spin_unlock (&node_to_page_lock);
++
++      if (pending)
++	{
++	  pager_sync (p, 1);
++	  done++;
++	}
++      return 0;
++    }
++
++  /* In synchronous mode there are none, and ext2_getblk updates the inode
++     with the alloc_lock held.  */
++  if (diskfs_synchronous
++      || __atomic_load_n (&pending_dirs, __ATOMIC_SEQ_CST) == 0)
++    return;
++
++  /* Who comes second has to wait for the first one's writes as well.  */
++  pthread_mutex_lock (&pending_dirs_lock);
++  if (__atomic_load_n (&pending_dirs, __ATOMIC_SEQ_CST) != 0)
++    {
++      ports_bucket_iterate (file_pager_bucket, sync_one);
++      __atomic_sub_fetch (&pending_dirs, done, __ATOMIC_SEQ_CST);
++    }
++  pthread_mutex_unlock (&pending_dirs_lock);
++}
++
+ /* This syncs a single file (NODE) to disk.  Wait for all I/O to complete
+    if WAIT is set.  NODE->lock must be held.  */
+ void
+@@ -915,7 +994,9 @@ diskfs_file_update (struct node *node, int wait)
+      durable, and checkpointing or the next writeback takes them home.
+      Syncing its pages would only send them to the journal again, to be
+      intercepted and copied, after every edit.  */
+-  if (!ext2_journal || !S_ISDIR (node->dn_stat.st_mode))
++  if (S_ISDIR (node->dn_stat.st_mode) && !ext2_journal && !wait)
++    add_pending_dir (node);
++  else if (!ext2_journal || !S_ISDIR (node->dn_stat.st_mode))
+     {
+       pthread_spin_lock (&node_to_page_lock);
+       pager = diskfs_node_disknode (node)->pager;
+@@ -1626,6 +1707,8 @@ diskfs_sync_everything (int wait)
+       return 0;
+     }
+ 
++  sync_pending_dirs ();
++
+   diskfs_transaction_t *txn = diskfs_journal_start_transaction ();
+   write_all_disknodes ();
+   ports_bucket_iterate (file_pager_bucket, sync_one);
+-- 
+2.53.0
+

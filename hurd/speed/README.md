@@ -6,6 +6,7 @@ What the system costs, and the repairs. The story with the reasons is chapter 6 
 |---|---|
 | `osbench.c` | the same test for the Hurd, Linux and macOS: one number for each thing a program asks of the system |
 | `clockbench.c` | Hurd only: how long waits of 1 to 17 ms take, what each way to read the time costs |
+| `filebench.c` | what each step with files costs: create, close, delete, link, rename, folders; give it an empty folder |
 | `mono.c` | reads the clock without a break: does it ever go back |
 | `sound-blocks.sh` | PipeWire with blocks of 1024 down to 128 frames: does each sample come back |
 | `build-gnumach.sh` | GNU Mach with our patches, built on Linux in half a minute (`up` for one processor, `smp` for several) |
@@ -34,7 +35,7 @@ Microseconds, the median of three runs, one processor, 2 GB, KVM, idle; both ker
 | stat | 6.7 | 6.4 |
 | create and delete a file | 430 | 412 |
 
-Files did not change: their time goes somewhere else.
+Files did not change: their time goes somewhere else, see repair 2.
 
 **Sound.** With the block size forced, each sample compared, idle and with a program that eats the processor:
 
@@ -69,3 +70,50 @@ The counter is measured once, at the start; only the time since the last tick, 1
   refuses to save the running machine; that is from its documentation, not tried.) Without it the SMP kernel stays with the HPET and gets the faster ticks only.
 - Debian's source of 2026-12-09 takes both patches, but needs upstream's 3f85993 as well: without it the counter cannot be measured under KVM.
 - Not tested: a real computer, the 32-bit kernel with its Linux drivers (they keep their 100 ticks), Xen.
+
+## Repair 2: files (a journal, or one patch for ext2fs)
+
+Creating and deleting a file took 420 us, and macOS needs 29. The time was the disk's: each change of a folder was written at once, and the next change of the same
+folder waited until the disk had it. The same steps on a tmpfs take 3 to 8 us. There are two ways out:
+
+1. **A journal.** The file server that Debian ships (0.9.git20261028-5) has one, and then it does not write folders at once. Nothing to build: `tune2fs -j <partition>`
+   while the file system is not in use, or `mke2fs -j` for a new one.
+2. **`../patches/hurd-ext2fs-1-directories.patch`** for disks without a journal: folders go to the disk with the sync every 30 seconds, and always before an inode is
+   written on purpose. It is made on Debian's source of that version.
+
+Microseconds, medians, one processor, KVM, idle, the kernel of repair 1:
+
+| | as shipped, no journal | as shipped, journal | patch, no journal |
+|---|---|---|---|
+| create and delete a file (`osbench`) | 421 | 25 | 16.5 |
+| create | 207 | 7.9 | 6.1 |
+| delete | 204 | 7.3 | 5.3 |
+| rename | 212 | 8.9 | 7.9 |
+| make a folder | 493 | 214 | 17 |
+| delete a folder | 727 | 37 | 24 |
+| stat (`osbench`) | 6.4 | 9.6 | 6.6 |
+| read 1 byte (`filebench`) | 3.6 | 5.3 | 3.5 |
+
+**What is left when the machine is killed.** QEMU is killed hard, then `e2fsck -p`, the repair that runs at boot without asking, looks at the disk. "A person" means that
+the boot stops at a prompt:
+
+| | as shipped, no journal | as shipped, journal | patch, no journal |
+|---|---|---|---|
+| 3 s after 200 new files, 20 folders and 50 saved files | a person | repairs itself | repairs itself |
+| 12 s after the same | a person | not tried | repairs itself |
+| 38 s after the same | repairs itself | not tried | not tried (an earlier form of the patch did) |
+| in the middle of hard work by four programs | a person | repairs itself | **a person** |
+| files saved with fsync and rename | none lost | none lost | none lost |
+| new files of the last seconds, without fsync | gone | there, with the right length, but **only zeros inside** | gone |
+
+Each case ran once or twice, so this says what can happen and not how often.
+
+**So: use a journal.** It is the only one of the three that came up alone after each crash, and it needs no new program. It costs 3 us at each `stat` and 2 us at each
+small read. The patch is for disks that stay without one; with a journal it changes nothing.
+
+An earlier form of the patch only left out the write. It was as quick, and after a crash 49 of 50 saved files were broken: the folder on the disk still named the old
+inode, which was deleted there already. That is why the order matters, and why a test of speed alone is not enough.
+
+Still right with the patch: 76 of 76 checks of eventfds, Wayland's 148 cases three times with the same result as before, PipeWire's 50 of 50. These ran without a journal.
+Not tried: a full disk, `--sync`, real hardware. Known limit of the patch: when the cache of the disk is full, or the kernel needs the memory, inodes can still go out
+before the folders.
