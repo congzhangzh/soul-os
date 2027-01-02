@@ -16,11 +16,12 @@ for _ in $(seq 150); do in_hurd true 2>/dev/null && break; kill -0 $qemu; sleep 
 
 say "2/3 Debian's packages, of the same moment as the disk ($SNAPSHOT)"
 xz -dc "$parts" | in_hurd 'tar -xf - -C /'      # the new Hurd has no xz yet
+proxy=; [ -z "${APT_PROXY:-}" ] || proxy="-o Acquire::http::Proxy=${APT_PROXY/127.0.0.1/10.0.2.2}"      # this computer, seen from the machine
 keep=$OUT/packages/desktop; mkdir -p $keep; cache=/var/cache/apt/archives      # the downloads stay here for the next time
 tar -C $keep -c . | in_hurd "tar -x --no-same-owner -C $cache"
 in_hurd "set -e; export DEBIAN_FRONTEND=noninteractive
     for s in sid unreleased; do echo \"deb [check-valid-until=no] $ARCHIVE \$s main\"; done > /root/snapshot.list
-    apt-get() { command apt-get -q -o Dir::Etc::sourcelist=/root/snapshot.list -o Acquire::Retries=8 \"\$@\"; }
+    apt-get() { command apt-get -q -o Dir::Etc::sourcelist=/root/snapshot.list -o Acquire::Retries=8 $proxy \"\$@\"; }
     apt-get update
     apt-get install -y --no-install-recommends \$(cat /usr/local/share/doc/hurd-desktop/packages.txt) \
         python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 dconf-cli dbus librsvg2-common adwaita-icon-theme fonts-cantarell fonts-dejavu-core xkb-data \

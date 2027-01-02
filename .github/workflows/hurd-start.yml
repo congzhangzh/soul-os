@@ -31,13 +31,11 @@ jobs:
         uses: actions/cache@v5
         with:
           path: hurd/start/out/packages
-          key: hurd-packages-${{ hashFiles('hurd/start/tools.sh', 'hurd/start/1-debootstrap.sh') }}
+          key: hurd-packages-${{ hashFiles('hurd/start/tools.sh', 'hurd/start/1-debootstrap.sh', 'hurd/start/desktop.sh') }}
       - name: Way 1, the disk
-        run: ./1-debootstrap.sh
+        run: PATIENCE=900 ./1-debootstrap.sh      # the first start takes about three minutes; one that stands still ends here, with its log
       - name: Way 1, the login
         run: ./test.sh debootstrap ./run.sh debootstrap
-      - name: Way 1, cut off while it writes, and back by itself
-        run: CUT=1 ./test.sh debootstrap ./run.sh debootstrap && ./test.sh debootstrap ./run.sh debootstrap
       - name: Way 3, no disk, the login
         run: ./test.sh net ./3-nfs.sh
       - name: The desktop on a copy of way 1's disk, and a picture of it

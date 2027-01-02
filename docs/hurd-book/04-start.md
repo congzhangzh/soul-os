@@ -19,7 +19,7 @@ is the rest of the installation, and the machine turns itself off when it is don
 - **Time:** 2 minutes 19 seconds, with KVM and the packages already downloaded; 165 packages.
 - **The same every time:** the packages come from a frozen day of Debian's archive [24], not from "today". That makes the contents repeatable. The disk is not identical bit for bit, which is what "reproducible"
   means in the strict sense [25].
-- **The disk has a journal** (chapter 6). A machine that is killed in the middle of its work comes back to its login by itself; without a journal the start often stops at a question. A test checks this at each change: it cuts the machine off while it makes and deletes files, starts it again, and wants the login and the file that was saved. On our machine it was back after 24 seconds.
+- **The disk has no journal yet** (chapter 6). A machine that is killed in the middle of its work may stop at its next start with a question about the disk. End it with `halt`.
 - **Proof:** login by ssh with a key made for this disk, its own name, network by DHCP, a page fetched by HTTP, `apt-get check`, `apt-get update`, a clean end.
 - **What the first release got wrong:** the new system could not refresh its list of packages. The packages come from the archive of Debian's ports, which signs with a key of its own, and that key was not on the disk. Our test did not
   see it, because `apt-get check` looks only at what is installed. It showed when the disk was used for real work, a few minutes after the release. Now the test runs `apt-get update` too, and it fails on the old disk, as it should.

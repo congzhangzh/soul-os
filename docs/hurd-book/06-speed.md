@@ -18,7 +18,7 @@ the file system, the network and everything else into one kernel address space [
 | read 64 KB of a file in memory | 13 | 13 | 2.7 | 1.5 | 9 |
 | stat | 6.7 | 6.4 | 0.8 | 0.5 | 13 |
 | open and close a file | 5.6 | 5.5 | 2.0 | 4.3 | 1.3 |
-| **create and delete a file** | 421 | **25** | 37 | 29 | 0.9 |
+| **create and delete a file** | 421 | **25**, with a journal: not on the new disks yet | 37 | 29 | 0.9 |
 | **a byte through a pipe** | 22 | **3.6** | 0.8 | 0.4 | 9 |
 | **poll, nothing there** | 25 | **3.6** | 0.4 | 5.6 | 0.6 |
 | **a byte to another program and back** | 44 | **8.3** | 5.5 | 3.3 | 2.6 |
@@ -68,6 +68,8 @@ stays behind by the length of the pause, as before.
 
 ## Files: a journal
 
+*State: half. What follows was measured and is right, but with a journal a new system can stand still in its first start. The start scripts make no journal until that is repaired ([the count](../../hurd/speed/README.md)).*
+
 Creating and deleting a file took 421 microseconds, and macOS needs 29. The time was the disk's. Each change of a folder was written at once, and the next change of the same folder waited until the disk had it. On a folder that lives in memory the
 same steps take 3 to 8.
 
@@ -93,12 +95,15 @@ switched on, with one command on a disk that is not in use: `tune2fs -j`.
 
 These are a few cases, each tried once or twice. They say what can happen, not how often.
 
+**Why the new disks do not have it yet.** With a journal, a new system can stand still in its first start: 10 of 57 did with Debian's kernel, 46 of 65 with ours, whose finer clock makes it far more frequent. Without a journal none of 254 did. The journal had been tested well and had
+passed a few first starts, by luck; a clean machine at GitHub showed the fault before a release carried it. Two parts of the file server wait for each other; a repair is being tested. Until then way 1 makes its disk without a journal, and creating a file costs what it always did.
+
 **The price** is 3 microseconds for each question about a file, and 2 for each small read.
 
 **What still works with it:** the same tests as before, on a disk with a journal and Debian's own file server: 76 of 76 for the event calls, Wayland's 148 cases with the same result as without, and 50 of 50 for PipeWire.
 
 **The other way** is a patch for disks without a journal. It writes folders later too, but always before the file entries that depend on them: 16.5 microseconds for creating and deleting. In the middle of hard work its disk still needed a person, so the
-journal is the better advice. A first form of this patch forgot the order. It was just as quick, and after a hard stop 49 of 50 saved files were broken. *Lesson:* a speed test alone would have called it finished.
+journal will be the better advice, once it is safe. A first form of this patch forgot the order. It was just as quick, and after a hard stop 49 of 50 saved files were broken. *Lesson:* a speed test alone would have called it finished.
 
 ## Every message a little quicker
 
@@ -129,7 +134,7 @@ the test found it 117 times in 540,000.
 | 1 | the clock | done, on a test machine |
 | 2 | asking for the time | done by the same work. Below 0.20 would need a page that programs can read without asking; nobody would feel it |
 | 3 | pipes, local sockets, poll | five times as quick, without touching them |
-| 4 | creating files | done with a journal; the disks of way 1 are made with one |
+| 4 | creating files | a journal does it, but with one new systems can stand still; taken back until the repair is tested |
 | 5 | asking about files, reading small pieces | being studied: 13 and 11 times macOS, and a journal adds to it. Each message is 10 to 20 % quicker with a patch. Next: no new mapping of the file for each small read, and fewer messages for a question |
 | 6 | drawing and compressing the picture on several processors | open. The kernel for several processors is not stable (section 3.9). The largest gain left for a remote desktop |
 
