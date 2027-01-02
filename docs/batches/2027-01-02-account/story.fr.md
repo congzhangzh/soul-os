@@ -27,4 +27,4 @@ Le son, et l'écran même de la machine derrière un mot de passe, arrivent dans
 - **Tout le monde connaît le mot de passe.** Seul votre propre ordinateur peut atteindre la machine. Changez le mot de passe avec `passwd` avant de laisser entrer un autre ordinateur.
 - **Le navigateur est pour les pages auxquelles vous faites confiance.** Les murs qu'un navigateur bâtit autour de chaque page sur Linux n'existent pas encore sur le Hurd. Le son et la vidéo dans les pages ne sont pas testés.
 - **Arrêtez-le avec `sudo halt`.** Si la machine s'arrête tout net, son démarrage suivant peut poser une question à propos du disque.
-- **Sur une longue ligne, il peut être en retard.** Et là où la ligne perd des données, une lettre que vous avez tapée peut de temps en temps apparaître deux ou trois fois. Sur votre propre ordinateur, ni l'un ni l'autre ne doit forcément arriver.
+- **Sur une longue ligne, il peut être en retard.** Et là où la ligne perd des données, une lettre que vous avez tapée peut de temps en temps apparaître deux ou trois fois. Sur notre propre ordinateur, sans rien d'autre que lui entre les deux, nous n'avons vu ni l'un ni l'autre.

@@ -103,7 +103,7 @@ petit lanceur, `soul-seat`, les ouvre donc, devient l'utilisateur et lance le bu
 **Ce qui a été fait.** GTK construit pour Wayland, avec un seul en-tête. Dans Soul lui-même, une vingtaine de lignes changées : à la fin, Python supprime le fichier d'un socket en demandant son chemin au socket, et le Hurd ne le dit pas ;
 deux appels du cœur en C n'existent que sur Linux ; et `soul hurd` le démarre sur l'écran même de la machine.
 
-**À remarquer.** Un bureau complet a demandé moins de changements que n'importe quelle couche en dessous. C'est la règle de ce livre à l'œuvre : le changement avait déjà été fait plus bas.
+**À remarquer.** Un bureau complet a demandé 71 lignes changées. Le pilote de son écran, bien plus bas, en compte plus de mille. C'est la règle de ce livre à l'œuvre : le changement avait déjà été fait plus bas.
 
 ## 3.5 Un bureau pour quelqu'un au loin
 

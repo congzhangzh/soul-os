@@ -29,7 +29,7 @@ Tout est dessiné par le processeur, dans les 1280 sur 800 qu'offre la machine v
 
 - **Un disque neuf n'a pas `xz`.** L'archive est compressée avec lui. Notre machine plus ancienne avait ce programme ; le défaut est donc resté caché jusqu'à ce que le script rencontre un disque qu'il avait fait lui-même. L'archive est maintenant déballée sur Linux.
 - **La licence qui n'est pas un fichier.** libdrm n'en a pas ; ses termes se trouvent en tête de cinq fichiers sources. La première archive est partie sans eux et n'a jamais été publiée. Maintenant, la construction les rassemble, et elle s'arrête si une partie n'a pas de texte de licence.
-- **Un client de test qui ne savait pas pointer.** Notre petit programme VNC cliquait, et rien ne se passait. La faute était la nôtre : sans un certain mot dans son message d'accueil, QEMU n'envoie pas les positions. La visionneuse d'une personne l'envoie. Si nous avions réparé le produit, nous aurions réparé une chose qui n'était pas cassée.
+- **Un client de test qui ne savait pas pointer.** Notre petit programme VNC cliquait, et rien ne se passait. La faute était la nôtre : sans un certain mot dans son message d'accueil, QEMU n'envoie pas les positions. La visionneuse d'une personne l'envoie. Le produit avait raison et le test avait tort : une réparation du produit aurait cassé une chose qui marchait.
 
 ## 4. Comment nous le savons
 
