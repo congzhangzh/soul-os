@@ -2,6 +2,8 @@
 
 *Fourth batch of 2 January 2027. The same batch [from the user's side](story.md). More depth and the sources: [the book](../../hurd-book/03-how-it-works.md), and [how to build and use the server](../../../hurd/screen/README.md).*
 
+"Before" is release 20270102.4, or, where it says so, our own tests on the way to this one.
+
 ## Summary
 
 | Problem | Cause | Change | Before → after | Sure? |
@@ -9,9 +11,9 @@
 | the desktop on the machine's own screen was the administrator's | only root may map the card's memory and use its ports | a small server owns the card; the desktop asks it through libdrm | root → an ordinary account | the automatic test lists who runs what |
 | everybody who came by saw the desktop | it started open | it starts locked | open → a password first | wrong and right password tried by hand |
 | keyboard and mouse belong to root | the console's files know no `chown` | a starter opens them and hands the open files over | — | typed by hand, on the screen |
-| the remote desktop was missing after some starts, on some computers | the registers of new Intel processors (AMX) do not fit into the kernel's message; a signal handler then destroys registers of the program it interrupts, and bash loses the output of a command | the kernel leaves these registers off | 100 of 100 reads lost → none | in a kernel that claims such a processor; see section 5 |
-| sound was off | the machine could stand still with it | one setting of the sound system | off → on, over remote desktop | ten minutes without a break, on a machine at work |
-| `sudo` complained in each terminal | the desktop's own setting for the dynamic linker went on to the programs it starts | the setting is taken out after the start | one line of error → none | `sudo` in the terminal, over RDP |
+| in our tests the remote desktop was missing after some starts, on some computers | the registers of new Intel processors (AMX) do not fit into the kernel's message; a signal handler then destroys registers of the program it interrupts, and bash loses the output of a command | the kernel leaves these registers off | 100 of 100 reads lost → none | in a kernel that claims such a processor; see section 5 |
+| no sound | the sound system was not on the disk | PipeWire and WirePlumber, with one setting for the Hurd | none → over remote desktop | ten minutes without a break, on a machine at work |
+| in our tests `sudo` complained in each terminal | the desktop's own setting for the dynamic linker went on to the programs it starts | the setting is taken out after the start | one line of error → none | `sudo` in the terminal, over RDP |
 
 ## 1. The card behind a file
 

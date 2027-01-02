@@ -2,7 +2,7 @@
 
 *Fourth batch of 2 January 2027. What changes for you. The [technology report](technology-report.md) tells how.*
 
-**Until now there were two desktops, and only one was yours.** Over remote desktop you had your own account. The machine's own screen showed a desktop of the administrator, open to everybody who came by.
+**In release 20270102.4 the machine's own screen showed the desktop of the administrator,** open to everybody who came by. The account of your own, from [the third batch](../2027-01-02-account/story.md), would have helped you only over remote desktop.
 
 **Now the screen asks who you are.** It starts with the clock, your name and a field for the password. Nothing of the desktop can be seen before. A wrong password is refused, the right one opens your desktop.
 
@@ -14,15 +14,13 @@
 ./run.sh desktop
 ```
 
-Then a VNC viewer on `127.0.0.1:5900` shows the screen, as if you sat at the machine. User `soul`, password `soul`, or the one you gave with `PASSWORD=...`. Remote desktop on `127.0.0.1:3388` works beside it, as before.
+Then a VNC viewer on `127.0.0.1:5900` shows the screen, as if you sat at the machine. User `soul`, password `soul`, or the one you gave with `PASSWORD=...`. Remote desktop on `127.0.0.1:3388` works beside it.
 
 **Nothing of your desktop runs as the administrator any more,** here as there. What a program in it does by mistake hits your files, not the system.
 
-**Sound.** What plays on the Hurd comes out of the computer in front of you, over remote desktop. In the last release it was off, because the machine could stand still with it.
+**Sound.** What plays on the Hurd comes out of the computer in front of you, over remote desktop. Release 20270102.4 had no sound.
 
-**The remote desktop is there after every start.** On some computers with a new Intel processor it was missing now and then, without a word why. The reason was deep in the system and touched every script, not only ours.
-
-**`sudo` is quiet.** In the last release each `sudo` in the terminal first complained about a library. That line is gone.
+**It starts on new Intel processors too.** On some of them a command in a script now and then lost its output, without a word why. In our tests the remote desktop was then missing after the start. The reason was deep in the system and touched every script, not only ours.
 
 ## What is still not good
 
